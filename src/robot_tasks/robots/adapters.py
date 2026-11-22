@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+
 from ..config import ExecutionSettings, TaskConfig
 from ..interfaces import Backend
 from ..types import Action, ArmState, Feedback, InvalidSimulationState
@@ -474,20 +476,28 @@ class R5Adapter(RobotAdapter):
         """Cancel queued motion/closing; preserve the current bounded grip drive."""
         self.pending_grippers.clear()
         self.paths.clear()
-        # The timed-out Cartesian goal is cancelled, not an outstanding demand
-        # that can poison completion feedback for a later gripper-only action.
+        self._hold_measured_arms(self.targets, stop_grippers=True)
+
+    def finish_unreached_motion(self) -> tuple[str, ...]:
+        """Hold the moved arms and report which queued gripper commands were cancelled."""
+        cancelled = tuple(sorted(self.pending_grippers))
+        self._hold_measured_arms(self.motion_arms)
+        self.pending_grippers.clear()
+        self.motion_arms.clear()
+        return cancelled
+
+    def _hold_measured_arms(self, arms: Iterable[str], *, stop_grippers: bool = False) -> None:
+        # Clear cancelled Cartesian goals before any later gripper-only action.
         for name in self.motion_arms:
             self.cartesian_targets.pop(name, None)
         states = self.state()
         limits_by_name = {x.joint: x for x in self.config.robot.operating_limits}
         limits = [limits_by_name[n] for n in self.config.robot.joint_names]
-        self._send_targets(
-            {
-                name: bounded_measured_joints(states[name].joint_positions_rad, limits)
-                + self.drive_targets.get(name, target)[6:]
-                for name, target in self.targets.items()
-            }
-        )
+        targets = dict(self.targets)
+        for name in arms:
+            finger_target = self.drive_targets.get(name, targets[name]) if stop_grippers else targets[name]
+            targets[name] = bounded_measured_joints(states[name].joint_positions_rad, limits) + finger_target[6:]
+        self._send_targets(targets)
 
     def state(self) -> dict[str, ArmState]:
         import math
@@ -544,6 +554,7 @@ class R5Adapter(RobotAdapter):
         tcp_errors = {}
         details = {}
         settled = True
+        settled_arms = set()
         for name, state in self.state().items():
             target = self.targets[name]
             arm_error = max(
@@ -581,6 +592,8 @@ class R5Adapter(RobotAdapter):
             window_arm, window_fingers = self.settling.settled(
                 self.tracking_time_s, name, state.joint_positions_rad + state.finger_positions_m)
             arm_settled = all(abs(v) < 0.02 for v in state.joint_velocities_rad_s) or window_arm
+            if arm_settled:
+                settled_arms.add(name)
             cartesian_reached = name not in tcp_errors or (
                 position_error < self.cartesian_completion_tolerance_m and orientation_error < 0.02
             )
@@ -652,17 +665,26 @@ class R5Adapter(RobotAdapter):
             }
             settled = settled and motion_reached and gripper_complete
         complete = settled and not self.pending_grippers and not self.paths
+        metrics = {
+            "tcp": tcp_errors,
+            "arms": details,
+            "planning": self.planning_diagnostics,
+            "phase": "trajectory_tracking"
+            if self.paths
+            else "motion_before_gripper"
+            if self.pending_grippers
+            else "target_tracking",
+        }
+        if self.execution.motion_completion == "settled":
+            metrics["motion_settled_off_target"] = (
+                bool(self.motion_arms) and not self.paths
+                and self.motion_arms <= settled_arms
+                and any(not details[arm]["motion_reached"] for arm in self.motion_arms)
+                and all(details[arm]["gripper_execution_complete"]
+                        for arm in self.grip_arms - self.pending_grippers.keys())
+            )
         return Feedback(
             "completed" if complete else "executing",
             f"Joint tracking errors (rad, m): {errors}",
-            {
-                "tcp": tcp_errors,
-                "arms": details,
-                "planning": self.planning_diagnostics,
-                "phase": "trajectory_tracking"
-                if self.paths
-                else "motion_before_gripper"
-                if self.pending_grippers
-                else "target_tracking",
-            },
+            metrics,
         )

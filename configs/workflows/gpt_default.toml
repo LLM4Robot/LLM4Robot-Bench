@@ -34,5 +34,7 @@ settle_steps = 12
 stop_steps = 12
 max_decisions = 150
 fixed_arm_tolerance_rad = 0.01
+motion_completion = "settled" # Use "strict" to require target tolerance before handoff.
+fixed_arm_drift_policy = "report" # Use "fail" to enforce the drift threshold in scoring.
 
 # Model defaults, including reasoning effort, live in configs/models/gpt.toml.

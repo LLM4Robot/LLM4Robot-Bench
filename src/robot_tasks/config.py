@@ -81,6 +81,8 @@ class ExecutionSettings:
     fixed_arm_tolerance_rad: float = 0.01
     model_budget_basis: str = "all_requests"
     retry_model_errors: bool = False
+    motion_completion: str = "strict"
+    fixed_arm_drift_policy: str = "fail"
 
     @property
     def gripper_timing(self) -> str:
@@ -97,6 +99,10 @@ class ExecutionSettings:
             raise ValueError("execution.model_budget_basis must be all_requests or completed_generations")
         if type(result.retry_model_errors) is not bool:
             raise ValueError("execution.retry_model_errors must be boolean")
+        if result.motion_completion not in ("strict", "settled"):
+            raise ValueError("execution.motion_completion must be strict or settled")
+        if result.fixed_arm_drift_policy not in ("fail", "report"):
+            raise ValueError("execution.fixed_arm_drift_policy must be fail or report")
         _positive(result.fixed_arm_tolerance_rad, "execution.fixed_arm_tolerance_rad")
         for name in ("max_action_steps", "completion_samples", "wait_steps", "settle_steps", "stop_steps"):
             value = getattr(result, name)

@@ -100,6 +100,33 @@ class PlanningExecutionTests(unittest.TestCase):
         states['left'] = replace(states['left'], tcp_pose_world_wxyz=(.3, .4, .8995, 1., 0., 0., 0.))
         self.assertTrue(robot.feedback().metrics['arms']['left']['motion_reached'])
 
+    def test_settled_handoff_holds_only_moving_arms_and_cancels_queued_gripper(self):
+        robot, states = self.robot()
+        robot.execution = ExecutionSettings(motion_completion="settled")
+        robot.motion_arms = {"left"}
+        robot.grip_arms = {"left", "right"}
+        left, right = robot.targets["left"], robot.targets["right"]
+        robot.targets["left"] = (left[0] + 0.05, *left[1:])
+        robot.targets["right"] = (right[0] + 0.01, *right[1:])
+        robot.pending_grippers["left"] = (0.02, 0.02)
+        states["right"] = replace(states["right"], finger_positions_m=right[6:],
+                                  finger_velocities_m_s=(0.01, 0.01))
+        self.assertFalse(robot.feedback().metrics["motion_settled_off_target"])
+        states["right"] = replace(states["right"], finger_velocities_m_s=(0., 0.))
+        robot.paths["left"] = JointPath((left[:6], robot.targets["left"][:6]), (0., 1.))
+        self.assertFalse(robot.feedback().metrics["motion_settled_off_target"])
+        robot.paths.clear()
+        states["left"] = replace(states["left"], joint_velocities_rad_s=(0.03,) * 6)
+        self.assertFalse(robot.feedback().metrics["motion_settled_off_target"])
+        states["left"] = replace(states["left"], joint_velocities_rad_s=(0.,) * 6)
+        self.assertTrue(robot.feedback().metrics["motion_settled_off_target"])
+        previous_right_target = robot.targets["right"]
+        self.assertEqual(robot.finish_unreached_motion(), ("left",))
+        self.assertEqual(robot.targets["left"], left)
+        self.assertEqual(robot.targets["right"], previous_right_target)
+        self.assertFalse(robot.pending_grippers)
+        self.assertFalse(robot.feedback().metrics["motion_settled_off_target"])
+
     def test_normalized_gripper_endpoints_and_invalid_values(self):
         for x, w in ((0, 0.012), (0.5, 0.041), (1, 0.07)):
             self.assertAlmostEqual(normalized_to_width(self.config.robot, x), w)

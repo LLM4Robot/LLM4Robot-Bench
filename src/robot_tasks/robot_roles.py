@@ -42,8 +42,9 @@ def validate_role_command(config: TaskConfig, arm: str, kind: str) -> None:
 
 
 class FixedArmMonitor:
-    def __init__(self, config: TaskConfig, tolerance_rad: float):
+    def __init__(self, config: TaskConfig, tolerance_rad: float, *, enforce: bool = True):
         self.arms, self.tolerance = config.fixed_arms, tolerance_rad
+        self.enforce = enforce
         self.reset()
 
     def reset(self) -> None:
@@ -59,6 +60,9 @@ class FixedArmMonitor:
             self.max_drift = max(self.max_drift, max(
                 (abs(q - q0) for q, q0 in zip(state[arm].joint_positions_rad, original)), default=0.0))
         metrics = {**assessment.metrics, "fixed_arm_max_drift_rad": self.max_drift}
-        if self.max_drift > self.tolerance and assessment.status != "invalid":
+        exceeded = self.max_drift > self.tolerance
+        if not self.enforce:
+            metrics["fixed_arm_drift_exceeded"] = exceeded
+        if self.enforce and exceeded and assessment.status != "invalid":
             return Assessment("failed", "Fixed arm moved beyond the configured tolerance", metrics)
         return replace(assessment, metrics=metrics)

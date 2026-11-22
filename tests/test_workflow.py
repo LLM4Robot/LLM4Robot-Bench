@@ -81,6 +81,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse(self.config.save_depth)
         self.assertEqual(self.config.max_wall_time_s, 18000.0)
         self.assertEqual(ExecutionSettings.from_config(self.config).max_decisions, 150)
+        self.assertEqual(ExecutionSettings.from_config(self.config).motion_completion, "settled")
+        self.assertEqual(ExecutionSettings.from_config(self.config).fixed_arm_drift_policy, "report")
         settings = GPTSettings("https://example.invalid", "fixture", reasoning_effort="low", max_calls=2)
         with patch("robot_tasks.execution.load_gpt_settings", return_value=settings), \
                 patch("robot_tasks.execution.read_api_key", return_value="offline-fixture"):
@@ -181,6 +183,12 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(result.metrics["task_metric"], 1)
             fixed.reset()
             self.assertEqual(fixed.update(states(.2), assessment).status, status)
+            report_only = FixedArmMonitor(replace(self.config, observation_arms=()), .01, enforce=False)
+            report_only.update(states(), assessment)
+            result = report_only.update(states(.2), assessment)
+            self.assertEqual(result.status, status)
+            self.assertEqual(result.metrics["fixed_arm_max_drift_rad"], .2)
+            self.assertTrue(result.metrics["fixed_arm_drift_exceeded"])
 
     def test_observer_motion_depth_and_notes_use_common_runner_and_preserve_actual_settings(self):
         self.config = load_config(TASK, depth=True)

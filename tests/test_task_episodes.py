@@ -20,7 +20,7 @@ from robot_tasks.policies.responses import ModelError, ModelReply
 from robot_tasks.runner import run_episode
 from robot_tasks.tasks.pick_place import PickPlaceEvaluator, SingleArmPickPlace
 from robot_tasks.tasks.pick_place_scene import InteractionSettings
-from robot_tasks.types import Action, ArmCommand, Assessment, Feedback
+from robot_tasks.types import Action, ArmCommand, ArmState, Assessment, Feedback
 
 from fixtures import RGBDBackend, decision_document, gripper_command
 
@@ -161,6 +161,70 @@ class EpisodeExecutionTests(unittest.TestCase):
         self.assertEqual(seen[1].observation.feedback.status, "action_timeout")
         self.assertEqual(result["action_timeouts"], 1)
         self.assertEqual(result["status"], "finished")
+
+    def test_settled_motion_hands_back_early_and_warns_on_repeated_target(self):
+        class SettledMotionRobot(TrackingRobot):
+            def initialize(robot, backend, config):
+                super().initialize(backend, config)
+                robot.pending_grippers = {}
+                robot.handoffs = 0
+
+            def state(robot):
+                return {arm: ArmState(
+                    gripper_width_m=0.07,
+                    tcp_pose_world_wxyz=(0.4, 0., 0.2, 1., 0., 0., 0.),
+                ) for arm in robot.arms}
+
+            def apply(robot, action):
+                super().apply(action)
+                robot.pending_grippers = {"left": (0.025, 0.025)}
+
+            def feedback(robot):
+                return Feedback("executing", metrics={
+                    "motion_settled_off_target": super().feedback().status == "completed",
+                    "arms": {"left": {"gripper_pending": True, "gripper_state": "pending_motion"}},
+                    "tcp": {"left": {
+                        "requested_pose_world_wxyz": robot.applied[-1].commands[0].values,
+                        "measured_pose_world_wxyz": robot.state()["left"].tcp_pose_world_wxyz,
+                    }} if robot.applied else {},
+                })
+
+            def finish_unreached_motion(robot):
+                robot.handoffs += 1
+                cancelled = tuple(robot.pending_grippers)
+                robot.pending_grippers.clear()
+                return cancelled
+
+        contexts = []
+
+        class Policy(NoopPolicy):
+            def act(policy, context):
+                contexts.append(context)
+                offset = 0.0015 if context.step < 3 else -0.0015
+                commands = (ArmCommand("left", "cartesian_pose",
+                                       (0.4 + offset, 0., 0.2, 1., 0., 0., 0.)),
+                            ArmCommand("left", "gripper", (0.05,)))
+                return Action(commands if context.step < 4 else (), policy.duration_s,
+                              request_stop=context.step == 4)
+
+        config = replace(self.config, raw={**self.config.raw, "execution": {
+            **self.config.raw["execution"], "motion_completion": "settled",
+        }})
+        path, result, _, robot = self.run_case(Policy(0.1), config=config, robot=SettledMotionRobot())
+        self.assertEqual(robot.handoffs, 3)
+        self.assertEqual(result["unreached_actions"], 3)
+        self.assertEqual(result["action_timeouts"], 0)
+        self.assertEqual(result["termination_reason"], "model_call_limit")
+        for step, repeated in ((1, False), (2, True), (3, False)):
+            observation = contexts[step].observation
+            self.assertAlmostEqual(observation.time_s, step * 0.4)
+            self.assertEqual(observation.feedback.status, "target_not_reached")
+            self.assertEqual(observation.feedback.metrics["cancelled_gripper_arms"], ("left",))
+            self.assertFalse(observation.feedback.metrics["arms"]["left"]["gripper_pending"])
+            self.assertEqual(observation.feedback.metrics["repeated_target_without_progress"], repeated)
+            self.assertNotIn("grasp_check", observation.feedback.metrics)
+        events = [json.loads(line) for line in (path / "episode.jsonl").read_text().splitlines()]
+        self.assertFalse(any(row["event"] == "grasp_reference" for row in events))
 
     def test_ik_rejection_returns_feedback_and_allows_a_fresh_model_action(self):
         class RejectOnce(TrackingRobot):
@@ -400,7 +464,8 @@ class EpisodeExecutionTests(unittest.TestCase):
 
     def test_execution_options_reject_impossible_budget(self):
         for data in ({"max_action_steps": 0}, {"max_action_steps": 2, "completion_samples": 3},
-                     {"wait_steps": True}, {"max_decisions": -1}):
+                     {"wait_steps": True}, {"max_decisions": -1},
+                     {"motion_completion": "unknown"}, {"fixed_arm_drift_policy": []}):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 ExecutionSettings.from_config(replace(self.config, raw={**self.config.raw, "execution": data}))
 

@@ -14,7 +14,7 @@ from .interfaces import Backend, Policy, Robot, Task
 from .policy_worker import PolicyRequestCleanupError, request_action
 from .recording import EpisodeRecorder
 from .robot_roles import FixedArmMonitor, validate_role_command
-from .types import Action, Assessment, EvaluationState, Feedback, InvalidPolicyAction, InvalidSimulationState, Observation, PolicyInput, RetryablePolicyError
+from .types import Action, ArmCommand, Assessment, EvaluationState, Feedback, InvalidPolicyAction, InvalidSimulationState, Observation, PolicyInput, RetryablePolicyError
 
 
 GENERATION_RETRY_DELAYS_S = (2., 4., 8.)  # Repeat the last delay within episode budgets.
@@ -62,6 +62,37 @@ class EpisodeLimit(Exception):
     """A recorded experimental limit, not a simulator/service failure."""
 
 
+def _repeated_target_without_progress(
+    previous: tuple[tuple[ArmCommand, ...], Feedback],
+    commands: tuple[ArmCommand, ...], feedback: Feedback,
+) -> bool:
+    """Compare consecutive settled motions using diagnostic-only thresholds."""
+    from .robots.transforms import pose_errors
+
+    old_commands, old_feedback = previous
+    if [(c.arm, c.kind) for c in old_commands] != [(c.arm, c.kind) for c in commands]:
+        return False
+    for old, current in zip(old_commands, commands):
+        if current.kind == "cartesian_pose":
+            before = old_feedback.metrics["tcp"][current.arm]
+            after = feedback.metrics["tcp"][current.arm]
+            goal = before["requested_pose_world_wxyz"]
+            target_shift = pose_errors(goal, after["requested_pose_world_wxyz"])
+            old_error = pose_errors(before["measured_pose_world_wxyz"], goal)
+            new_error = pose_errors(after["measured_pose_world_wxyz"], goal)
+            if any(shift > limit or before_error - after_error > limit
+                   for shift, before_error, after_error, limit in
+                   zip(target_shift, old_error, new_error, (0.001, 0.01))):
+                return False
+        else:
+            target_shift = max(abs(a - b) for a, b in zip(old.values, current.values))
+            old_error = old_feedback.metrics["arms"][current.arm]["joint_error_max_rad"]
+            new_error = feedback.metrics["arms"][current.arm]["joint_error_max_rad"]
+            if target_shift > 0.005 or old_error - new_error > 0.005:
+                return False
+    return True
+
+
 def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
                 policy: Policy, output_root: Path, *, dry_run: bool = False,
                 step_limit: int | None = None, run_directory: Path | None = None,
@@ -72,7 +103,7 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
     """One fresh run. Task truth is evaluated separately from policy inputs.
 
     max_steps counts control ticks, including settling and final observation.
-    A target is sent once, then held until completion or its execution budget.
+    A target is sent once and may hand back early after a settled motion.
     Terminal task failure ends the run; only model transport/generation may retry.
     """
     limit = config.max_steps if step_limit is None else step_limit
@@ -88,7 +119,10 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
     retry_model_errors = options.retry_model_errors or legacy_persistent
     from .grasp_guard import GraspGuard
     grasp_guard = None if dry_run or not config.include_depth or config.grasp_check_mode == "contact_inspection" else GraspGuard(config)
-    role_monitor = FixedArmMonitor(config, options.fixed_arm_tolerance_rad)
+    role_monitor = FixedArmMonitor(config, options.fixed_arm_tolerance_rad,
+                                  enforce=options.fixed_arm_drift_policy == "fail")
+    finish_unreached_motion = (getattr(robot, "finish_unreached_motion", None)
+                              if options.motion_completion == "settled" else None)
     mode = "dry_run" if dry_run else "simulation"
     recorder = EpisodeRecorder(output_root, config, mode, limit, run_directory=run_directory)
     backend.run_directory = recorder.directory
@@ -97,6 +131,8 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
     external_deadline = float(os.environ.get("GPT_BENCHMARK_WALL_DEADLINE_MONOTONIC", "inf"))
     assessment = Assessment("not_evaluated", "Episode has not been evaluated")
     ticks = decisions = executed = timeouts = rejected = invalid_model_actions = 0
+    unreached_actions = 0
+    last_unreached_motion = None
     rejected_stops = 0
     consecutive_generation_failures = generation_failures = model_retry_attempts = 0
     status, reason, error = "error", "startup", None
@@ -121,6 +157,15 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
                                   robot.state() if config.include_robot_state else {},
                                   feedback if config.include_feedback else Feedback("not_provided"))
         return grasp_guard.enrich(observation) if grasp_guard is not None else observation
+
+    def record_grasp_references(grasp_action: Action, before: Observation, step: int) -> None:
+        for reference in grasp_guard.accepted(grasp_action, before):
+            recorder.event({"event": "grasp_reference", "step": step,
+                            "arm": reference.arm,
+                            "observation": recorder.observation(
+                                Observation(reference.time_s, reference.rgb, reference.robot,
+                                            Feedback("grasp_reference")), step,
+                                reference_arm=reference.arm)})
 
     def evaluate() -> None:
         nonlocal assessment
@@ -325,6 +370,7 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
             consecutive_generation_failures = 0
             policy_time_s = time.monotonic() - t0
             validate_action(action, config)
+            previous_unreached_motion, last_unreached_motion = last_unreached_motion, None
             if not dry_run:
                 recorder.event({"event": "decision", "step": step, "action": asdict(action),
                                 "policy_time_s": policy_time_s})
@@ -391,20 +437,25 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
                 # The adapter rejects the whole action atomically. Do not clip,
                 # repair, move, reset, or score an unchanged physics timestamp.
                 continue
+            queued_grasp_commands = ()
             if grasp_guard is not None:
-                for reference in grasp_guard.accepted(action, observation):
-                    recorder.event({"event": "grasp_reference", "step": step,
-                                    "arm": reference.arm,
-                                    "observation": recorder.observation(
-                                        Observation(reference.time_s, reference.rgb, reference.robot,
-                                                    Feedback("grasp_reference")), step,
-                                        reference_arm=reference.arm)})
+                pending = getattr(robot, "pending_grippers", {}) if finish_unreached_motion else {}
+                # Use the pre-action image even if acceptance is deferred until
+                # we know which commands the early handoff cancelled.
+                queued_grasp_commands = tuple(c for c in action.commands
+                                              if c.kind == "gripper" and c.arm in pending)
+                immediate = tuple(c for c in action.commands if c not in queued_grasp_commands)
+                record_grasp_references(replace(action, commands=immediate), observation, step)
             plan_record = getattr(robot, "last_plan", None)
             if isinstance(plan_record, dict) and plan_record.get("paths"):
                 recorder.event({"event": "motion_plan", "step": step, **plan_record})
             executed += bool(action.commands)
+            motion_commands = tuple(sorted((c for c in action.commands if c.kind != "gripper"),
+                                           key=lambda c: c.arm))
             stable = 0
+            stable_off_target = 0
             completed = False
+            cancelled_grippers = ()
             action_ticks = options.max_action_steps if action.commands else options.wait_steps
             for _ in range(action_ticks):
                 tick()
@@ -418,6 +469,33 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
                 if action.commands and stable >= options.completion_samples:
                     completed = True
                     break
+                if (finish_unreached_motion and motion_commands and feedback.status == "executing"
+                        and feedback.metrics.get("motion_settled_off_target")):
+                    stable_off_target += 1
+                else:
+                    stable_off_target = 0
+                if stable_off_target >= options.completion_samples:
+                    cancelled_grippers = finish_unreached_motion()
+                    repeated = (previous_unreached_motion is not None and
+                                _repeated_target_without_progress(previous_unreached_motion, motion_commands, feedback))
+                    message = "Motion settled outside the target tolerance. Replan from the measured state."
+                    metrics = dict(feedback.metrics)
+                    if cancelled_grippers:
+                        message += " Queued gripper commands were cancelled."
+                        metrics["arms"] = {
+                            arm: ({**details, "gripper_pending": False, "gripper_state": "cancelled"}
+                                  if arm in cancelled_grippers else details)
+                            for arm, details in metrics.get("arms", {}).items()
+                        }
+                    if repeated:
+                        message += " The same motion target made no measurable progress. Choose a different approach."
+                    feedback = Feedback("target_not_reached", message, {
+                        **metrics, "phase": "holding_measured_pose", "cancelled_gripper_arms": cancelled_grippers,
+                        "repeated_target_without_progress": repeated,
+                    })
+                    last_unreached_motion = motion_commands, feedback
+                    unreached_actions += 1
+                    break
             if (action.commands and not completed and feedback.status == "executing"
                     and assessment.status not in {"succeeded", "failed", "invalid"}):
                 timeouts += 1
@@ -427,6 +505,9 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
                 feedback = Feedback("action_timeout", "Target did not settle within the per-action budget. "
                                     "Inspect measured state and images before choosing the next action.",
                                     {**feedback.metrics, "last_status": feedback.status})
+            if queued_grasp_commands:
+                retained = tuple(c for c in queued_grasp_commands if c.arm not in cancelled_grippers)
+                record_grasp_references(replace(action, commands=retained), observation, step)
             observation = observe()
             recorder.event({"event": "transition", "step": step,
                             "action": asdict(action), "policy_time_s": policy_time_s,
@@ -488,6 +569,7 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
             "model_calls": getattr(policy, "calls", 0), "executed_actions": executed,
             "model_thread_cleanup_complete": model_thread_cleanup_complete,
             "action_timeouts": timeouts, "rejected_actions": rejected, "policy_requested_stop": stopped,
+            **({"unreached_actions": unreached_actions} if options.motion_completion == "settled" else {}),
             "invalid_model_actions": invalid_model_actions,
             "generation_failures": generation_failures,
             "model_retry_attempts": model_retry_attempts,
