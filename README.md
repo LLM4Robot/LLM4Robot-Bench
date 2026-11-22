@@ -117,6 +117,7 @@ Without `--execute`, `reproduce.py` prints a plan. It passes each configuration'
 | [Evaluation protocol](docs/release/PROTOCOL.md) | Task configurations, prompts, budgets, scoring, and recorded outputs |
 | [Task numbering](docs/release/TASK_NUMBERING.md) | Current IDs and mappings for historical records |
 | [Validation](docs/release/VALIDATION.md) | Asset and software checks, with their scope and limitations |
+| [Simulation harnesses](src/harness_v1/README.md) | ASPIRE, PyRUA-Lean, and RoboICL adapters for LLM4Robot-Bench |
 | [Release guide](docs/release/RELEASE.md) | Source and asset packaging, project page, and provenance |
 | [Optional remote deployment](skills/r5-remote-deploy/SKILL.md) | SSH deployment, fleet examples, and verification |
 
