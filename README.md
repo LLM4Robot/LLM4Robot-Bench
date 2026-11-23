@@ -117,6 +117,7 @@ Without `--execute`, `reproduce.py` prints a plan. It passes each configuration'
 | [Evaluation protocol](docs/release/PROTOCOL.md) | Task configurations, prompts, budgets, scoring, and recorded outputs |
 | [Task numbering](docs/release/TASK_NUMBERING.md) | Current IDs and mappings for historical records |
 | [Validation](docs/release/VALIDATION.md) | Asset and software checks, with their scope and limitations |
+| [ASPIRE simulation harness](docs/release/ASPIRE.md) | Code-as-Policy and live System 2 control |
 | [Release guide](docs/release/RELEASE.md) | Source and asset packaging, project page, and provenance |
 | [Optional remote deployment](skills/r5-remote-deploy/SKILL.md) | SSH deployment, fleet examples, and verification |
 
