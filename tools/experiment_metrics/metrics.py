@@ -12,11 +12,7 @@ import time
 
 
 TOKEN_FIELDS = ('input_tokens', 'cached_input_tokens', 'cache_write_input_tokens', 'output_tokens')
-METRICS = (
-    'model_requests', 'completed_generations', 'failed_requests', *TOKEN_FIELDS,
-    'estimated_model_cost_usd', 'model_request_latency_sum_s', 'online_wall_s',
-    'first_frame_to_success_s', 'session_wall_s',
-)
+METRICS = ('input_tokens', 'output_tokens', 'online_wall_s', 'estimated_model_cost_usd')
 IDENTITY = ('protocol_id', 'environment', 'method', 'task', 'case_id', 'phase')
 TERMINALS = {'completed', 'failed', 'cancelled'}
 OUTCOMES = {'success', 'failure', 'invalid'}
@@ -84,14 +80,9 @@ def count_tokens(usage, field):
     return value
 
 
-def usage_totals(samples, *, complete):
-    totals = {}
-    counts = {}
-    for field in TOKEN_FIELDS:
-        values = [v for sample in samples if (v := count_tokens(sample, field)) is not None]
-        counts[field] = len(values)
-        totals[field] = sum(values) if complete and len(values) == len(samples) else None
-    return totals, counts
+def token_total(samples, field, *, complete):
+    values = [sample.get(field) for sample in samples]
+    return sum(values) if complete and all(v is not None for v in values) else None
 
 
 def read_usage(sample):
@@ -128,13 +119,11 @@ def price_usage(usage, price):
     return cost
 
 
-def model_summary(by_event, rates, *, logging_complete):
+def model_usage(by_event, rates, *, logging_complete):
     sent = request_index(by_event['request_sent'])
     ended = request_index(by_event['request_end'])
-    responses = set()
     samples = {}
     pricing = {}
-    failed = 0
     for key, end in ended.items():
         start = sent.get(key)
         if end.get('status') not in TERMINALS or (start and start['t_s'] > end['t_s']):
@@ -143,10 +132,6 @@ def model_summary(by_event, rates, *, logging_complete):
         if response_id is not None and (not isinstance(response_id, str) or not response_id):
             raise ValueError(f'Invalid response_id for {key}')
         identity = ('response', response_id) if response_id else ('attempt', key)
-        if end['status'] == 'completed':
-            responses.add(identity)
-        else:
-            failed += 1
         sample = read_usage(end.get('usage'))
         price_id = (start or {}).get('price_id')
         if price_id is not None and (not isinstance(price_id, str) or not price_id):
@@ -163,20 +148,11 @@ def model_summary(by_event, rates, *, logging_complete):
     if logging_complete and set(ended) - set(sent):
         raise ValueError('Request marked complete but terminal events have no matching sends')
     complete = logging_complete and set(sent) == set(ended)
-    tokens, coverage = usage_totals(samples.values(), complete=complete)
-    latencies = [end['t_s'] - sent[k]['t_s'] for k, end in ended.items() if k in sent]
     prices = [price_usage(s, rates.get(pricing[k])) for k, s in samples.items()]
     cost = sum(prices, 0.0) if complete and all(p is not None for p in prices) else None
     return {
-        'model_requests': len(sent) if logging_complete else None,
-        'completed_generations': len(responses) if complete else None,
-        'failed_requests': failed if complete else None,
-        'observed_requests': len(sent), 'observed_completed_generations': len(responses),
-        'observed_failed_requests': failed, 'request_logging_complete': logging_complete,
-        'request_end_coverage': len(latencies), 'usage_coverage': coverage,
-        'unique_usage_slots': len(samples), **tokens,
-        'model_request_latency_sum_s': sum(latencies) if complete else None,
-        'observed_model_request_latency_sum_s': sum(latencies) if latencies else None,
+        'input_tokens': token_total(samples.values(), 'input_tokens', complete=complete),
+        'output_tokens': token_total(samples.values(), 'output_tokens', complete=complete),
         'estimated_model_cost_usd': cost,
     }
 
@@ -227,9 +203,7 @@ def summarize_episode(episode_id, events, rates):
         'episode_id': episode_id, **metadata, 'outcome': outcome,
         'termination_reason': result.get('reason') if result else None,
         'online_wall_s': elapsed(frame, result),
-        'first_frame_to_success_s': elapsed(frame, success) if outcome == 'success' else None,
-        'session_wall_s': elapsed(start, end),
-        **model_summary(by_event, rates, logging_complete=bool(result and result.get('request_logging_complete') is True)),
+        **model_usage(by_event, rates, logging_complete=bool(result and result.get('request_logging_complete') is True)),
     }
 
 
@@ -247,8 +221,9 @@ def cohorts(rows):
     summaries = []
     for key, group in sorted(groups.items()):
         valid = [r for r in group if r['outcome'] in ('success', 'failure')]
+        success_n = sum(r['outcome'] == 'success' for r in valid)
         summaries.append({**dict(zip(fields, key)), 'all_n': len(group), 'valid_n': len(valid),
-                          'success_n': sum(r['outcome'] == 'success' for r in valid),
+                          'success_n': success_n, 'success_rate': success_n / len(valid) if valid else None,
                           'cost_all_attempts': stats(group, 'estimated_model_cost_usd'),
                           'metrics_valid_episodes': {k: stats(valid, k) for k in METRICS}})
     return summaries
@@ -315,15 +290,13 @@ def main():
                 rows.append(summarize_episode(episode_id, events, rate_card.get('prices', {})))
             except (TypeError, ValueError, KeyError) as exc:
                 raise ValueError(f'{episode_id}: {exc}') from exc
-        report = {'schema_version': 1, 'rate_card_id': rate_card.get('id'), 'episodes': rows,
+        report = {'schema_version': 2, 'rate_card_id': rate_card.get('id'), 'episodes': rows,
                   'cohorts': cohorts(rows), 'pairs': paired(rows, args.pair) if args.pair else []}
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + '\n', encoding='utf-8')
         if args.csv:
             args.csv.parent.mkdir(parents=True, exist_ok=True)
-            fields = ('episode_id', *IDENTITY, 'outcome', 'termination_reason', *METRICS,
-                      'observed_requests', 'observed_completed_generations',
-                      'request_logging_complete', 'request_end_coverage', 'unique_usage_slots')
+            fields = ('episode_id', *IDENTITY, 'outcome', 'termination_reason', *METRICS)
             with args.csv.open('w', encoding='utf-8', newline='') as stream:
                 writer = csv.DictWriter(stream, fieldnames=fields, extrasaction='ignore')
                 writer.writeheader()

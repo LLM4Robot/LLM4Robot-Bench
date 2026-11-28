@@ -1,6 +1,6 @@
 # Robot experiment efficiency metrics
 
-Use this Python 3.10+ tool to calculate the same efficiency metrics for robot experiments in simulation and on hardware. The runner or model client writes the event log. The summarizer runs offline, calls no model, and sends no robot commands.
+Use this Python 3.10+ tool to report four measures for both simulated and real-robot experiments: success rate, token usage, elapsed time, and estimated model cost. The runner or model client writes the event log. The summarizer runs offline.
 
 ## Run the summarizer
 
@@ -12,7 +12,7 @@ python3 tools/experiment_metrics/metrics.py baseline.jsonl with_skill.jsonl \
   --output reports/efficiency.json --csv reports/episodes.csv
 ```
 
-`--pair` is optional. The JSON contains individual episodes, cohort statistics, and the requested pairwise comparison. The CSV lists individual episodes. Missing measurements appear as `null` in JSON and blank cells in CSV.
+`--pair` is optional. The JSON contains individual episodes, cohort statistics, and the requested pairwise comparison. The CSV lists each episode's outcome, input and output tokens, elapsed time, and estimated cost. Missing measurements appear as `null` in JSON and blank cells in CSV. The current report schema is version 2. Input events from version 1 are still accepted.
 
 ## Write an episode log
 
@@ -26,9 +26,9 @@ Log elapsed seconds on a single monotonic clock per episode. A simulation tick, 
 | `first_frame` | None. Emit when the first usable observation is available to the model or fixed policy. |
 | `request_sent` | `request_id`, unique per actual inference attempt, including each retry. Optional `price_id` identifies the rate for this request. |
 | `request_end` | Matching `request_id` and `status` of `completed`, `failed`, or `cancelled`. Optional `response_id` and provider-reported `usage`. |
-| `first_success` | None. Emit at the first confirmed success using the evaluation's stated criterion. This event can be omitted if the time is unavailable. |
+| `first_success` | None. Optional legacy milestone for validating event order. |
 | `episode_result` | `outcome` of `success`, `failure`, or `invalid`, and `request_logging_complete`. Optional `reason`. Emit once when the run has a result, before reporting or teardown. |
-| `session_end` | None. Optional timestamp after cleanup, for diagnosis of session overhead. |
+| `session_end` | None. Optional legacy event marking cleanup or a run that ended without a result. |
 
 Example of one simulated evaluation episode:
 
@@ -46,12 +46,14 @@ For Python integrations, import `EpisodeLog` from `metrics.py` on the runner's P
 
 ## Read the statistics
 
-- **Model requests** are actual inference sends from `episode_start` through `episode_result`. Include retries that were actually sent. Exclude tool calls, robot actions, authentication, connection attempts that never sent inference, and unrelated post-result reporting. Set `request_logging_complete` to `true` only if all sends in this window were captured. A positively verified no-model run uses `true` and no request events.
-- **Completed generations** count completed responses. Duplicate provider response IDs within an episode count once for generations and token usage. The send count still counts the distinct attempts. Failed and cancelled attempts are counted separately from completions. Unmatched request ends in an incomplete log can contribute observed counts only. Exact totals stay blank if unavailable.
-- **Token use** comes from provider usage. Cached and cache-write tokens are parts of input. If output includes reasoning, preserve the provider total. Supply explicit zero values only when the provider or request configuration establishes zero. A missing usage field stays missing. JSON includes per-field usage coverage and the CSV includes the number of usage slots.
-- **Online wall time** is `first_frame` to `episode_result`. **Time to first success** is `first_frame` to `first_success` for successful episodes. **Session wall time** is `episode_start` to `session_end`. **Request latency sum** adds the time from each send to its matching terminal event. It includes network and queue delay and can exceed online wall time when requests overlap. It is not server-only inference time.
-- **Cohorts** report all valid episodes, including unsuccessful ones. `cost_all_attempts` also shows covered costs from invalid attempts. Each statistic includes its measured sample count `n`. Comparisons pair on protocol, environment, task, and case. They report the number of matches and joint successes, then compare each metric on jointly successful pairs where both measurements exist.
-- **Development and verification** stay in their own cohorts, separate from evaluation. Online skill use is charged to the episode that uses it.
+- **Success rate** divides successful episodes by valid episodes. Valid episodes include `success` and `failure`. The JSON includes the numerator and denominator. `invalid` and unfinished episodes are excluded from this rate. A cohort with no valid episodes has no success rate.
+- **Token use** sums provider-reported input and output from `episode_start` through `episode_result`. Duplicate provider response IDs count once. Input includes cache hits and cache writes. Output preserves the provider total, including any reported reasoning. Set `request_logging_complete` to `true` only when all actual inference sends were captured. A verified no-model run uses `true` and no request events. An unobserved send or missing usage leaves the affected metric blank.
+- **Elapsed time** is `first_frame` to `episode_result`. This includes model waiting and robot execution during the task window and excludes teardown. The same definition applies to simulation and hardware.
+- **Estimated cost** uses the cache breakdown and rate card below. `cost_all_attempts` includes known costs of invalid attempts, while the evaluation's cost metric uses valid episodes. Development and verification costs appear in their own cohorts. Online skill use is charged to the episode that uses it.
+
+Request events are kept as accounting inputs. Include actually sent retries and their outcomes. Exclude tool calls, robot actions, authentication, connection attempts that never sent inference, and post-result reporting. The reports do not include request or completion counts as metrics.
+
+Cohort consumption statistics include measured sample count `n`. Pairing uses protocol, environment, task, and case. It reports matches and joint successes, then compares token use, elapsed time, and cost on jointly successful pairs where both measurements exist.
 
 ## Estimate model cost
 
