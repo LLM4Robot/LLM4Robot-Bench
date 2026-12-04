@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .robots.profile import RobotProfile, load_robot_profile, names
+from .model_information import ModelInformation
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,7 @@ class TaskConfig:
     observation_arms: tuple[str, ...] = ()
     workflow_source: Path | None = None
     workflow_settings: dict | None = None
+    model_information: ModelInformation | None = None  # Explicit G1-G17 disclosure switches.
 
     # Task capability, assigned by its adapter; not a user workflow switch.
     grasp_check_mode: str = "lift"
@@ -58,6 +60,13 @@ class TaskConfig:
     def arm_roles(self) -> dict[str, str]:
         return {a: "manipulation" if a in self.arms else "observation" if a in self.observation_arms else "fixed"
                 for a in self.robot.available_arms}
+
+    @property
+    def information(self) -> ModelInformation:
+        """Resolved G1-G17 switches; re-follow depth if replace() changed include_depth."""
+        if self.model_information is None:
+            return ModelInformation.from_raw({}, self.include_depth)
+        return self.model_information.with_depth(self.include_depth)
 
     @property
     def robot_model(self) -> str:
@@ -153,6 +162,15 @@ def load_config(path: Path, *, depth: bool | None = None) -> TaskConfig:
         raise ValueError("Use schema_version = 2 with an R5 robot.profile and active_arms; legacy robot configs are not supported")
     from .workflow import load_workflow
     raw, workflow_source, workflow_settings = load_workflow(source, raw)
+    information_raw = raw.get("model_information", {})
+    if not isinstance(information_raw, dict):
+        raise ValueError("model_information must be a TOML table of boolean switches")
+    if (information_raw.get("g1_depth_map") is True
+            or information_raw.get("g2_depth_to_3d") is True):
+        # Explicit depth disclosure switches enable the underlying depth channel.
+        # A command-line --depth override, applied below, still wins.
+        raw["observation"]["include_depth"] = True
+        raw.setdefault("recording", {})["save_depth"] = True
     if depth is not None:
         # Command-line overrides are recorded in the effective configuration.
         raw["observation"]["include_depth"] = _boolean(depth, "depth")
@@ -246,4 +264,5 @@ def load_config(path: Path, *, depth: bool | None = None) -> TaskConfig:
         save_rgb=_boolean(raw["recording"]["save_rgb"], "save_rgb"),
         include_depth=include_depth, save_depth=save_depth,
         observation_arms=observation_arms, workflow_source=workflow_source, workflow_settings=workflow_settings,
+        model_information=ModelInformation.from_raw(information_raw, include_depth),
     )

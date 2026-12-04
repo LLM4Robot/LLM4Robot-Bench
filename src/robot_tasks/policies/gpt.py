@@ -50,7 +50,7 @@ class GPTPolicy:
         validate_gpt_workflow(config)
         joint_targets = config.raw.get("completion", {}).get("return_home", False)
         self.schema = sparse_schema(config.command_arms, joint_targets=joint_targets)
-        if config.include_depth:
+        if config.information.g2_depth_to_3d:
             from .depth_query import with_depth_queries
             self.schema = with_depth_queries(self.schema, config.cameras)
         from .decision_note import with_decision_note
@@ -186,7 +186,8 @@ class GPTPolicy:
                 "There is no automatic grasp_check/release_check or verified status to wait for in RGB mode. "
                 "You choose the next motion from visual evidence; no depth-based grasp gate is applied."
             )
-        if not config.include_depth:
+        information = config.information
+        if not (information.g1_depth_map or information.g2_depth_to_3d):
             self.instructions += (
                 " Observation mode: RGB only, with camera calibration, measured robot state and execution feedback. "
                 "No depth images, pixel-distance queries or depth-derived grasp/release feedback are available. "
@@ -195,12 +196,16 @@ class GPTPolicy:
                 "unavailable tools or wait for automatic visual verification. Task references to verification "
                 "mean your own observation unless automatic feedback is explicitly enabled."
             )
-        if config.include_depth:
+        if information.g1_depth_map:
             self.instructions += (
                 " Each RGB view is followed by aligned ideal simulation depth, not a calibrated Orbbec sensor emulation. "
                 "Depth is optical-axis Z in metres, not Euclidean range. The coloured preview has a fixed clipped "
                 "0.02-2.00 m scale (blue near, red far, black invalid); its bottom legend is outside the image. "
-                "Do not estimate precise metric depth from colours. For precision, select pixels in the RGB image "
+                "Do not estimate precise metric depth from colours. "
+            )
+        if information.g2_depth_to_3d:
+            self.instructions += (
+                "For precision, select pixels in the RGB image "
                 "you receive; each depth_queries entry specifies camera, u (integer column) and v (integer row). "
                 "Coordinates start at the top-left pixel (0,0), u right and v down; use the supplied rgb_image_size. "
                 "Up to 8 queries per decision. A query requires commands=[] and request_stop=false; "
@@ -210,6 +215,8 @@ class GPTPolicy:
                 "of the nearest source pixel's VISIBLE SURFACE, not an object's centre, grasp pose or hidden hole bottom. "
                 "no_depth means unknown; never treat it as zero distance. Use current captures after movement or reset."
             )
+        elif information.g1_depth_map:
+            self.instructions += " No depth_queries tool is available; use the depth preview qualitatively only."
 
     @property
     def run_metadata(self) -> dict:
@@ -225,7 +232,8 @@ class GPTPolicy:
                 "task_initial_state": self.config.initial_state_description,
                 "grasp_check_mode": self.config.grasp_check_mode,
                 "observation_modalities": workflow_metadata(self.config)["observation_modalities"],
-                "observation_format": ("RGB PNG" + (" + aligned depth preview + metric pixel queries" if self.config.include_depth else "")
+                "observation_format": ("RGB PNG" + (" + aligned depth preview" if self.config.information.g1_depth_map else "")
+                                       + (" + metric pixel queries" if self.config.information.g2_depth_to_3d else "")
                                        + "; full text history, bounded image history")}
 
     def reset(self, seed: int) -> None:
@@ -289,7 +297,7 @@ class GPTPolicy:
             frame_info.append({**label, "original_size": [frame.width, frame.height], "encoded_size": list(size),
                                "png_bytes": len(encoded), "sha256": hashlib.sha256(encoded).hexdigest(),
                                "visual_aids": True})
-            if self.config.include_depth:
+            if self.config.information.g1_depth_map:
                 from ..cameras.depth import depth_metadata, encode_depth_preview
                 depth_png, preview = encode_depth_preview(frame, size)
                 depth_info = {"camera": frame.camera, "modality": "depth", **depth_metadata(frame), **preview}
@@ -338,7 +346,7 @@ class GPTPolicy:
             from .decision_note import split_decision_note
             action_text, note = split_decision_note(action_text)
             self.last_exchange["note"] = note
-            if self.config.include_depth:
+            if self.config.information.g2_depth_to_3d:
                 from .depth_query import split_depth_reply
                 action_text, queries = split_depth_reply(action_text, image_sizes)
             action = decode_sparse_action(action_text, self.config, observation)

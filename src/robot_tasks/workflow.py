@@ -5,7 +5,7 @@ from pathlib import Path
 import tomllib
 
 
-SECTIONS = {"runtime", "observation", "recording", "execution", "policy", "simulation"}
+SECTIONS = {"runtime", "observation", "recording", "execution", "policy", "simulation", "model_information"}
 
 
 def workflow_metadata(config=None) -> dict:
@@ -13,8 +13,10 @@ def workflow_metadata(config=None) -> dict:
     depth = config.include_depth if config is not None else False
     constrained = config is not None and config.grasp_check_mode == "contact_inspection"
     guard = depth and not constrained
+    enabled = {key: value for key, value in config.information.enabled().items() if value} if config is not None else {}
     return {
-        "version": 14, "action_interface": "sparse_eef_normalized_gripper", "ik": "curobo",
+        "version": 15, "action_interface": "sparse_eef_normalized_gripper", "ik": "curobo",
+        "model_information": enabled,
         "generation_retries": "unlimited retries; 2/4/8s backoff then 8s; unchanged observation; shared configured call and wall-time budgets; user cancellation supported",
         "motion": "collision_checked_joint_trajectory",
         "stop_protocol": "evaluator_gated_continue_within_total_call_budget",
@@ -53,6 +55,16 @@ def _fixed_inputs(raw: dict) -> dict:
         if key in observation and observation[key] is not True:
             raise ValueError(f"observation.{key} is required by the fixed GPT workflow; remove this override")
         observation[key] = True
+    from .model_information import KEYS
+    information = result.get("model_information", {})
+    if not isinstance(information, dict):
+        raise ValueError("model_information must be a TOML table")
+    unknown = set(information) - set(KEYS)
+    if unknown:
+        raise ValueError(f"Unknown model_information switches: {sorted(unknown)}")
+    for key, value in information.items():
+        if type(value) is not bool:
+            raise ValueError(f"model_information.{key} must be true or false")
     return result
 
 

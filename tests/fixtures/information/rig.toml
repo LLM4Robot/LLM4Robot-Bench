@@ -1,0 +1,46 @@
+# Minimal offline camera rig for the G1-G17 disclosure tests.
+schema_version = 1
+calibration_status = "provisional_uncalibrated"
+notes = "Offline fixture; synthetic pinhole parameters, not hardware calibration."
+
+[cameras.overview]
+model = "Fixture overview camera"
+parent = "world"
+resolution = [640, 480]
+intrinsics = [444.5, 444.8, 320.0, 240.0]
+distortion = [0.0, 0.0, 0.0, 0.0, 0.0]
+optical_pose_wxyz = [1.25, 0.0, 0.8, 0.6398, 0.3010, 0.3010, 0.6398]
+intrinsics_source = "Offline fixture"
+pose_source = "Offline fixture"
+asset = "camera.usda"
+asset_pose_wxyz = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+asset_pose_source = "Offline fixture"
+clipping_m = [0.005, 20.0]
+
+[cameras.left_wrist]
+model = "Fixture wrist camera"
+parent = "left"
+resolution = [640, 400]
+intrinsics = [298.4, 296.5, 320.0, 200.0]
+distortion = [0.0, 0.0, 0.0, 0.0, 0.0]
+optical_pose_wxyz = [0.09365, 0.0, 0.07118, 0.65328, 0.2706, -0.2706, -0.65328]
+intrinsics_source = "Offline fixture"
+pose_source = "Offline fixture; 45 degree link6 tilt"
+asset = "camera.usda"
+asset_pose_wxyz = [0.0, 0.0, 0.014, 0.7071, 0.7071, 0.0, 0.0]
+asset_pose_source = "Offline fixture"
+clipping_m = [0.005, 20.0]
+
+[cameras.right_wrist]
+model = "Fixture wrist camera"
+parent = "right"
+resolution = [640, 400]
+intrinsics = [298.4, 296.5, 320.0, 200.0]
+distortion = [0.0, 0.0, 0.0, 0.0, 0.0]
+optical_pose_wxyz = [0.09365, 0.0, 0.07118, 0.65328, 0.2706, -0.2706, -0.65328]
+intrinsics_source = "Offline fixture"
+pose_source = "Offline fixture; 45 degree link6 tilt"
+asset = "camera.usda"
+asset_pose_wxyz = [0.0, 0.0, 0.014, 0.7071, 0.7071, 0.0, 0.0]
+asset_pose_source = "Offline fixture"
+clipping_m = [0.005, 20.0]

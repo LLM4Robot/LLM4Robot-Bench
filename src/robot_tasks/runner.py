@@ -31,7 +31,8 @@ def validate_action(action: Action, config: TaskConfig, *, require_control_durat
         raise ValueError("A stop request cannot contain commands")
     if action.depth_queries:
         from .cameras.depth import validate_depth_queries
-        if not config.include_depth or not config.include_feedback or action.commands or action.request_stop:
+        if (not config.include_depth or not config.information.g2_depth_to_3d
+                or not config.include_feedback or action.commands or action.request_stop):
             raise ValueError("Depth queries require RGB-D/feedback and cannot accompany motion or stop")
         validate_depth_queries(action.depth_queries, config.cameras)
     seen = set()

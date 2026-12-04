@@ -1,0 +1,35 @@
+# Fully offline task config for G1-G17 disclosure tests; no assets submodule.
+schema_version = 2
+
+[task]
+id = "INFO-FIXTURE"
+instruction = "Offline fixture instruction; no benchmark task."
+
+[robot]
+profile = "r5.toml"
+active_arms = ["left"]
+
+[simulation]
+camera_profile = "rig.toml"
+
+[observation]
+cameras = ["overview", "left_wrist", "right_wrist"]
+include_depth = false
+include_robot_state = true
+include_feedback = true
+
+[recording]
+save_rgb = false
+save_video = false
+
+[runtime]
+seed = 0
+max_steps = 0
+max_wall_time_s = 0.0
+physics_dt_s = 0.01
+control_dt_s = 0.1
+
+[execution]
+max_action_steps = 1
+completion_samples = 1
+wait_steps = 1

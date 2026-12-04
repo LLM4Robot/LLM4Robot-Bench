@@ -38,3 +38,10 @@ motion_completion = "settled" # Use "strict" to require target tolerance before 
 fixed_arm_drift_policy = "report" # Use "fail" to enforce the drift threshold in scoring.
 
 # Model defaults, including reasoning effort, live in configs/models/gpt.toml.
+#
+# G1-G17 information disclosure (task TOML only):
+# Add [model_information] to a task config and set any of the 17 switches to
+# true/false. Omitted switches add no new information. G1/G2 follow
+# observation.include_depth when omitted; setting either to true enables the
+# depth channel automatically. See docs/model_information.md and
+# configs/checks/gpt_model_information.toml for a complete example.

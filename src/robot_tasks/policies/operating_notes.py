@@ -99,6 +99,8 @@ def operating_notes(config) -> dict:
     profile = config.robot
     kinematics = R5Kinematics(profile)
     bench = bench_geometry(config)
+    from ..model_information import information_notes
+    disclosed = information_notes(config)
     notes = {
         "units": "metres, radians unless explicitly labelled degrees; quaternion wxyz",
         "world_axes": bench.world_axes,
@@ -164,4 +166,6 @@ def operating_notes(config) -> dict:
     )
     if config.initial_state_description:
         notes["startup_preparation"] += " " + config.initial_state_description
+    if disclosed:
+        notes["model_visible_information"] = disclosed
     return notes
