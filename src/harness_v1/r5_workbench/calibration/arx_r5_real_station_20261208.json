@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "calibration_date": "2026-12-08",
+  "platform": "ARX R5",
+  "scope": "Measured parameters for the real dual-arm station used by the PyRUA-Lean harness",
+  "conventions": {
+    "translation_unit": "m",
+    "transform_rule": "target_from_source maps homogeneous points from source coordinates into target coordinates",
+    "camera_frame": "OpenCV optical: +X right, +Y down, +Z forward",
+    "arm_names": "Physical arms in the overview image; the left arm is can1 and the right arm is can0"
+  },
+  "inter_base_transform": {
+    "left_base_from_right_base": [
+      [
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        0.47
+      ],
+      [
+        0,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1
+      ]
+    ],
+    "base_center_separation_m": 0.47,
+    "status": "operator_confirmed_same_height_and_parallel_axes",
+    "translation_direction": "positive Y in left_base"
+  },
+  "overview_camera": {
+    "image_size_wh": [
+      640,
+      480
+    ],
+    "camera_matrix": [
+      [
+        476.64386895111465,
+        0,
+        318.1275374631441
+      ],
+      [
+        0,
+        479.947045757826,
+        265.51641629724287
+      ],
+      [
+        0,
+        0,
+        1
+      ]
+    ],
+    "distortion_order": [
+      "k1",
+      "k2",
+      "p1",
+      "p2",
+      "k3"
+    ],
+    "distortion_coefficients": [
+      0.15734000976454768,
+      -0.24628562404388146,
+      0.013846955288535117,
+      -0.005554180176311992,
+      0
+    ],
+    "intrinsic_validation": {
+      "pose_count": 10,
+      "leave_one_pose_out_rmse_px": 0.5449314237013427,
+      "sampled_corner_bbox_xyxy_px": [
+        81.59503173828125,
+        145.80938720703125,
+        605.284912109375,
+        443.01263427734375
+      ]
+    },
+    "left_base_from_camera": [
+      [
+        -0.08589673487526805,
+        0.5085766215466836,
+        -0.8567214080165905,
+        0.9118804057232599
+      ],
+      [
+        0.9959018671633388,
+        0.019398934790218963,
+        -0.08833545329922962,
+        0.27718417339994256
+      ],
+      [
+        -0.028305863674218636,
+        -0.8607981768946578,
+        -0.5081587121525031,
+        0.5887511314936656
+      ],
+      [
+        0,
+        0,
+        0,
+        1
+      ]
+    ],
+    "left_extrinsics_status": "surveyed_from_two_board_anchors_and_operator_accepted",
+    "left_board_anchor_validation": {
+      "A_xy_inches": [
+        11.5,
+        5
+      ],
+      "B_xy_inches": [
+        11.5,
+        11.5
+      ],
+      "printed_square_m": 0.033,
+      "direct_board_ab_m": 0.165,
+      "held_out_corner_rmse_px": 0.45270344999575524,
+      "independent_base_check_recorded": false
+    },
+    "right_base_from_camera": [
+      [
+        -0.08589673487526805,
+        0.5085766215466836,
+        -0.8567214080165905,
+        0.9118804057232599
+      ],
+      [
+        0.9959018671633388,
+        0.019398934790218963,
+        -0.08833545329922962,
+        -0.19281582660005742
+      ],
+      [
+        -0.028305863674218636,
+        -0.8607981768946578,
+        -0.5081587121525031,
+        0.5887511314936656
+      ],
+      [
+        0,
+        0,
+        0,
+        1
+      ]
+    ],
+    "right_extrinsics_status": "derived_from_left_extrinsics_and_inter_base_transform",
+    "reference_board_plane_z_m": 0.01
+  },
+  "tcp": {
+    "left": {
+      "link6_positive_x_offset_m": 0.15,
+      "status": "operator_requested_candidate"
+    },
+    "right": {
+      "link6_positive_x_offset_m": 0.08,
+      "status": "nominal_estimate"
+    }
+  },
+  "left_gripper_probe": {
+    "unit": "normalized_opening_fraction",
+    "requested_change": 0.02,
+    "measured_change": 0.019081032342560922,
+    "millimeter_width_calibrated": false
+  }
+}
