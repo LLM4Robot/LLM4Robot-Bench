@@ -7,7 +7,15 @@
     "translation_unit": "m",
     "transform_rule": "target_from_source maps homogeneous points from source coordinates into target coordinates",
     "camera_frame": "OpenCV optical: +X right, +Y down, +Z forward",
-    "arm_names": "Physical arms in the overview image; the left arm is can1 and the right arm is can0"
+    "arm_names": "Physical arms in the fixed overview image. PyRUA-Lean left is can0 and right is can1, verified by individual empty-gripper motion.",
+    "workbench_api_arm_by_overview_side": {
+      "left": "right",
+      "right": "left"
+    },
+    "can_channel_by_overview_side": {
+      "left": "can0",
+      "right": "can1"
+    }
   },
   "inter_base_transform": {
     "left_base_from_right_base": [
@@ -158,18 +166,21 @@
   },
   "tcp": {
     "left": {
-      "link6_positive_x_offset_m": 0.15,
-      "status": "operator_requested_candidate"
+      "link6_positive_x_offset_m": 0.08,
+      "status": "nominal_estimate",
+      "channel": "can0"
     },
     "right": {
-      "link6_positive_x_offset_m": 0.08,
-      "status": "nominal_estimate"
+      "link6_positive_x_offset_m": 0.15,
+      "status": "operator_requested_candidate",
+      "channel": "can1"
     }
   },
-  "left_gripper_probe": {
+  "right_gripper_probe": {
     "unit": "normalized_opening_fraction",
     "requested_change": 0.02,
     "measured_change": 0.019081032342560922,
-    "millimeter_width_calibrated": false
+    "millimeter_width_calibrated": false,
+    "channel": "can1"
   }
 }
