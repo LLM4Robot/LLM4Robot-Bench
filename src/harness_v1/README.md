@@ -10,6 +10,8 @@ Run the harnesses from a source checkout of LLM4Robot-Bench. Each adapter's READ
 
 Use the benchmark's native episode result for task success. The individual guides describe what is available for action and model-request telemetry. Configure credentials in the runtime environment and keep episode outputs outside this source directory.
 
+The [ARX R5 workbench](r5_workbench/README.md) provides an operator UI for low-speed end-effector jogging and returning to a locally saved start pose on a compatible R5 workbench backend.
+
 ## L3-04 System 2 pilot
 
 This directory contains the System 2 MCP client and the 60 motion requests recorded during one interactive LLM4Robot-Bench L3-04 sweep (seed 0, robot gravity compensation enabled). The model read RGB-D observations and tool feedback between moves. It sent world-frame end-effector positions with WXYZ quaternions, or gripper commands. The simulator and cuRobo planned and executed each move. Brush pickup, visual recalibration, and raising the brush near the dustpan entrance drew on earlier Code-as-Policy (CaP) trials.
