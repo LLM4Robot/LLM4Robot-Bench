@@ -1,0 +1,12 @@
+{
+  "cap-seated": "笔帽达到实物正常盖合位置",
+  "cap-released": "夹爪已松开笔帽",
+  "cap-retained": "笔帽稳定留在笔身上",
+  "parts-undamaged": "未见破裂或永久变形",
+  "holder-supports-marker": "笔进入筒内并由筒承托",
+  "marker-released": "笔脱离夹爪支撑",
+  "eraser-wiped-surface": "擦除发生在实际擦拭接触过程中",
+  "writing-cleared": "无遮挡时模板区域字迹已擦净",
+  "brush-used": "通过刷子清扫方块",
+  "all-blocks-supported-inside": "三个方块完整留在接料区内且由簸箕承托"
+}

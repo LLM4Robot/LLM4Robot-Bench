@@ -84,11 +84,22 @@ class UnlimitedBudgetTests(unittest.TestCase):
              patch('robot_tasks.runner.time.sleep'):
             _,result=run_episode(cfg,RGBDBackend(),robot,task,policy,Path(d))
         call_limit_first = bool(call_cap and call_cap * seconds_per_call < (1000 if external else 18000))
-        self.assertEqual(result['termination_reason'],'model_call_limit' if call_limit_first else 'wall_time_limit')
+        if call_limit_first and fail:
+            self.assertEqual(result['status'], 'error')
+            self.assertIsNone(result['success'])
+            self.assertEqual(result['request_attempts'], call_cap)
+            self.assertEqual(result['model_budget_basis'], 'all_requests')
+            self.assertEqual(result['decision_count_basis'], 'completed_generations')
+        else:
+            self.assertEqual(result['termination_reason'],'model_call_limit' if call_limit_first else 'wall_time_limit')
         self.assertEqual(client.generate.call_count,call_cap if call_limit_first else (7 if external else 121))
-        self.assertIsNone(result['error'])
+        if not (fail and call_limit_first):
+            self.assertIsNone(result['error'])
         if fail:self.assertEqual(robot.apply.call_count,0)
         else:self.assertEqual(robot.apply.call_count,call_cap if call_limit_first else (6 if external else 120))
+
+    def test_failed_generations_stop_at_the_same_request_ceiling(self):
+        self.run_budget(fail=True, call_cap=150, seconds_per_call=1.)
 
     def test_150_call_budget_stops_before_the_next_request(self):
         self.run_budget(call_cap=150, seconds_per_call=1.)

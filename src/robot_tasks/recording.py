@@ -43,6 +43,9 @@ class EpisodeRecorder:
         (self.directory / "config.toml").write_bytes(config_bytes)
         # The task file alone no longer describes the effective workflow.
         write_json(self.directory / "effective_config.json", config.raw)
+        if "." in config.task_id:
+            from .scenarios import describe
+            write_json(self.directory / "scenario_contract.json", describe(config.task_id))
         if config.raw["task"].get("initial_layout"):
             from .initial_layout import layout
             write_json(self.directory / "initial_layout.json", layout(config.raw["task"]))
@@ -54,6 +57,14 @@ class EpisodeRecorder:
         (self.directory / "asset_source.lock.json").write_bytes(source_lock_bytes)
         camera_profile = config.raw.get("simulation", {}).get("camera_profile")
         if camera_profile:
+            from .cameras.overview import effective_camera_rig
+            rig = effective_camera_rig(config)
+            write_json(self.directory / "effective_cameras.json", {
+                "calibration_status": rig.calibration_status,
+                "notes": rig.notes,
+                "cameras": [{**asdict(camera), "asset": str(camera.asset)}
+                            for camera in rig.select(config.cameras)],
+            })
             (self.directory / "camera_profile.toml").write_bytes((config.source.parent / camera_profile).read_bytes())
         package = Path(__file__).parent
         sources = {

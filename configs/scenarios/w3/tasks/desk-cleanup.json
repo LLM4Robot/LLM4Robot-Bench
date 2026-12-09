@@ -1,0 +1,29 @@
+{
+  "id": "w3.desk-cleanup",
+  "name": "书桌整理与清洁",
+  "kind": "sequence",
+  "status": "specified",
+  "stages": [
+    "w3.cap-marker",
+    "w3.store-marker",
+    "w3.wipe-board",
+    "w3.sweep-blocks"
+  ],
+  "initial": "从盖笔帽的分离初态开始；空笔筒、带字迹的白板、板擦、刷子、三个方块和空簸箕均在同一工作台。具体布置待实物确认。",
+  "instruction": "Cap the marker and put it in the pen holder. Erase the writing on the whiteboard, then use the brush to sweep all three blocks into the dustpan.",
+  "instruction_status": "draft",
+  "success": "按顺序连续完成四项操作；结束时带帽笔由笔筒承托、字迹擦净、三个方块均留在簸箕内。",
+  "required": [
+    "cap-retained",
+    "holder-supports-marker",
+    "marker-released",
+    "writing-cleared",
+    "all-blocks-supported-inside"
+  ],
+  "open_questions": "长程指令、工位净空和结束观察条件待团队确认。",
+  "variants": [],
+  "evidence": {
+    "simulation": "保留同一轮连续状态中的各阶段证据与终态，结束时再次检查笔帽、笔筒、字迹和簸箕中的三个方块。",
+    "real": "保留同一工位的连续录像、阶段时间及无遮挡的终态画面；遮挡或缺少关键视角时注明无法确认的条件。"
+  }
+}

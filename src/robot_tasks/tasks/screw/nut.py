@@ -248,6 +248,9 @@ class NutTask:
             self.scene = NativeL2Scene(backend, config, apply_reference(nut_spec(), config.raw["task"]))
 
     def reset(self, backend, seed):
+        from ...score_trace import ScoreRules
+        self.score_rules = ScoreRules.from_config(self.config)
+        self.last_sample = None
         self.scene.reset(seed)
         self.evaluator = NutEvaluator(self.scene.spec)
         self._last_time = self._assessment = None
@@ -255,9 +258,10 @@ class NutTask:
     def evaluate(self, state, feedback):
         now = state.values["simulation_time_s"]
         if now != self._last_time:
-            from ..completion import require_home
+            from ...score_trace import measure_sample, evaluate_sample
 
-            self._assessment = require_home(self.evaluator.update(now, self.scene.measure()),
-                                            state.values["robot"], self.config)
+            self.last_sample = measure_sample(self.scene, now, state.values["robot"], observer=False)
+            self._assessment = evaluate_sample(self.evaluator, None, self.last_sample,
+                                               self.score_rules)
             self._last_time = now
         return self._assessment

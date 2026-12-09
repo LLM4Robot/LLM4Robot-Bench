@@ -59,3 +59,23 @@ def override_overview(profile, settings):
         raise ValueError("Camera rig has no overview camera")
     optics = "Overview optics follow the shared configuration." if settings.camera_resolution is not None else "Overview optics follow the rig profile."
     return replace(profile, cameras=tuple(cameras), notes=source + " " + optics + " Wrists follow the rig profile.")
+
+
+def effective_camera_rig(config, settings=None):
+    """Resolve the rig in world coordinates with the same precedence as rendering."""
+    from ..backends.settings import SimulationSettings
+    from .. import video_delivery
+    from .profile import load_camera_rig
+
+    settings = settings or SimulationSettings.from_config(config)
+    if not settings.camera_profile:
+        if config.cameras != ("overview",):
+            raise ValueError("Multiple cameras require simulation.camera_profile")
+        return None
+    profile = load_camera_rig(config.source.parent / settings.camera_profile)
+    if video_delivery.enabled(config):
+        profile = video_delivery.camera_profile(profile, config.scene_id)
+    elif "camera_position" in config.raw.get("simulation", {}):
+        profile = override_overview(profile, settings)
+    profile.select(config.cameras)
+    return profile

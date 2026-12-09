@@ -15,8 +15,7 @@ reasoning_effort = "xhigh"
 timeout_s = 9000.0
 structured_output = true
 history_steps = 2
-# Explicit execution.max_decisions / batch --max-calls override this budget.
-max_calls = 150
+# The shared workflow supplies the default request limit; --max-calls can override it.
 image_max_edge = 768
 # Responses only; omit for Codex CLI and gateways that reject this option.
 # max_output_tokens = 4096

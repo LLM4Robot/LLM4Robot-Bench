@@ -1,0 +1,26 @@
+{
+  "id": "w3.wipe-board",
+  "code": "L2-04",
+  "level": "L2",
+  "name": "板擦擦净白板（V1 L2-07）",
+  "kind": "operation",
+  "status": "specified",
+  "assets": [
+    "board",
+    "eraser",
+    "ink-template"
+  ],
+  "initial": "白板固定在桌面，按同一模板写好可擦字迹；板擦放在桌面可夹取位置，擦拭面初始清洁。每次记录初始板面图像，使用一致的笔、字迹模板与干燥条件，进行干擦。",
+  "instruction": "Use the eraser to remove all the writing from the whiteboard.",
+  "success": "白板上的模板字迹已擦净。以无遮挡的板面结果判定；只有擦拭动作、字迹被板擦遮住或仍有可见残留，均不能直接算成功。残留容许阈值待统一确认。",
+  "required": [
+    "eraser-wiped-surface",
+    "writing-cleared"
+  ],
+  "evidence": {
+    "real": "对照初始图、过程录像和无遮挡的结束图检查同一模板区域；先人工标注是否有残留，再确定统一图像阈值。记录无法判断的遮挡，不把遮挡当作擦除。",
+    "simulation": "读取字迹残留状态并核对渲染图；擦除更新须对应板擦与板面的实际接触和擦拭，不能只按轨迹经过清除字迹。与真机使用同一残留判定要求。"
+  },
+  "open_questions": "草案。待确认字迹模板、干燥时间、残留阈值及仿真擦除规则；用真机样例校对。无需把板擦放回原位或让机械臂归位。",
+  "variants": []
+}

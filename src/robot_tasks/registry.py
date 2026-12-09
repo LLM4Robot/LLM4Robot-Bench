@@ -6,7 +6,6 @@ from pathlib import Path
 
 from .config import TaskConfig, load_config
 from .paths import PROJECT_ROOT
-from .tasks.bench.spec import build_spec
 from .tasks.bench.task import BenchTask
 from .tasks.pick_place import SingleArmPickPlace
 from .tasks.screw.nut import NutTask
@@ -52,21 +51,6 @@ def catalogue(directory: Path) -> dict[str, TaskSpec]:
             "simulation_limitations",
             "Local physical scene; independent measured scoring",
         )
-        if key == "household":
-            design = build_spec(task["id"])
-            if (task.get("arm_selection", "fixed") != "fixed"
-                    or task.get("prompt_protocol") == "feishu_english_20261015_v1"):
-                # Loading resolves automatic roles and validates observer cameras.
-                resolved = load_config(path)
-                arms = len(resolved.arms)
-                if task.get("prompt_protocol") == "feishu_english_20261015_v1":
-                    from .tasks.bench.arm_selection import resolve_bench_spec
-                    design = resolve_bench_spec(task, resolved.robot)
-            elif tuple(data["robot"]["active_arms"]) != design.arms:
-                raise ValueError(
-                    f"{task_id}: configured arms do not match physical task"
-                )
-            evidence = design.mechanism + "; " + design.limitations
         implemented = task.get("status") in {"implemented", "implemented_proxy"}
         result[task_id] = TaskSpec(
             task_id, task["name"], factories[key], (arms,), implemented, evidence, path,
@@ -89,16 +73,27 @@ TASKS["GPT-PICK-PLACE"] = TaskSpec(
 
 
 def get_spec(config: TaskConfig) -> TaskSpec:
-    if config.experiment_id not in TASKS:
-        raise ValueError(f"Unknown task ID: {config.experiment_id}")
-    spec = TASKS[config.experiment_id]
+    spec = task_spec(config.experiment_id)
     if config.task_id != (spec.base_task_id or spec.task_id):
         raise ValueError("Variant/base task mismatch")
     if len(config.arms) not in spec.active_arm_counts:
         raise ValueError(
             f"{spec.task_id} permits active arm counts {spec.active_arm_counts}"
         )
+    if spec.factory is BenchTask:
+        from .tasks.bench.arm_selection import resolve_bench_spec
+        design = resolve_bench_spec(config.raw["task"], config.robot)
+        if design.arms != config.arms:
+            raise ValueError(f"{spec.task_id}: configured arms do not match physical task")
     return spec
+
+
+def task_spec(key: str) -> TaskSpec:
+    if key in TASKS:
+        return TASKS[key]
+    from .scenarios import runtime_binding
+
+    return runtime_binding(key)
 
 
 def resolve_task(
@@ -106,12 +101,10 @@ def resolve_task(
 ) -> tuple[TaskSpec, TaskConfig]:
     if task_id is not None:
         task_id = internal_task_id(task_id)
-    if task_id is not None and task_id not in TASKS:
-        raise ValueError(f"Unknown task ID: {task_id}; available: {', '.join(map(public_task_id, TASKS))}")
     if task_id is None and config_path is None:
         raise ValueError("Provide a task ID or --config; use 'list' to see tasks")
     config = load_config(
-        config_path if config_path is not None else TASKS[task_id].default_config, depth=depth
+        config_path if config_path is not None else task_spec(task_id).default_config, depth=depth
     )
     if task_id is not None and config.experiment_id != task_id:
         raise ValueError(

@@ -90,7 +90,6 @@ class Recovery:
     def restore_history(self, policy):
         if self.probe:
             policy.calls = self.total_calls
-            policy.generation_failure_calls = self.failures
             return
         current = None
         pairs = []
@@ -130,7 +129,6 @@ class Recovery:
                 message={'role':'user','content':content}
             policy.remember(message,event['exchange']['response_text'])
         policy.calls=self.total_calls
-        policy.generation_failure_calls=self.failures
         self.report['restored_history_pairs']=len(pairs)
 
     def restore(self, backend, robot, task, policy, role_monitor):

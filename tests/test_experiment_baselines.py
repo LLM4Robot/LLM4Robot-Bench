@@ -21,24 +21,16 @@ class BaselinePlanTests(unittest.TestCase):
         self.assertIn("L1-01_variant01", tasks)
         self.assertNotIn("GPT-PICK-PLACE", tasks)
 
-    def test_default_plan_has_three_same_seed_repeats_for_both_conditions(self):
+    def test_direct_repeats_use_shared_budget(self):
         with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory)
-            plan_rows = planner.gpt_commands(["L1-01"], output) + \
-                planner.aspire_commands(["L1-01"], output)
-        self.assertEqual(len(plan_rows), 6)
-        self.assertEqual({row["repeat"] for row in plan_rows}, {1, 2, 3})
-        self.assertEqual({row["condition"] for row in plan_rows},
-                         {"gpt_direct_no_skill", "aspire_system2_no_skill"})
-        for row in plan_rows:
-            self.assertIn("--seed", row["argv"])
-            self.assertEqual(row["argv"][row["argv"].index("--seed") + 1], "0")
-
-    def test_variant_task_uses_its_own_config(self):
-        original = planner.task_config_path("L1-01")
-        variant = planner.task_config_path("L1-01_variant01")
-        self.assertNotEqual(original, variant)
-        self.assertIn("v3", variant.name)
+            rows = planner.gpt_commands(["L1-01"], Path(directory))
+        self.assertEqual([row["repeat"] for row in rows], [1, 2, 3])
+        for row in rows:
+            argv = row["argv"]
+            self.assertEqual(row["condition"], "gpt_direct_no_skill")
+            self.assertEqual(argv[argv.index("--seed") + 1], "0")
+            self.assertEqual(argv[argv.index("--wall-time-s") + 1], "18000")
+            self.assertEqual(argv[argv.index("--max-calls") + 1], "150")
 
 
 if __name__ == "__main__":

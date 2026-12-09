@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from robot_tasks.config import ExecutionSettings
 from robot_tasks.policies.model_config import load_gpt_settings
-from robot_tasks.registry import TASKS, resolve_task
+from robot_tasks.registry import resolve_task
+from robot_tasks.suites import release_members
 from robot_tasks.task_ids import internal_task_id, public_task_id
 
 
@@ -38,19 +39,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--tasks", nargs="+")
-    selection.add_argument("--suite", choices=("original", "variant01", "all"), default="original")
+    selection.add_argument("--suite", choices=("original", "variant01", "all", "v2"), default="original")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--execute", action="store_true", help="Run Isaac and the configured model")
     action.add_argument("--dry-run", action="store_true", help="Mock batch lifecycle; no model or Isaac")
     parser.add_argument("--model-config", type=Path, default=ROOT / "configs/models/gpt.toml")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    ids = args.tasks or [
-        key for key, spec in sorted(TASKS.items()) if key.startswith("L")
-        and (args.suite == "all" or bool(spec.base_task_id) == (args.suite == "variant01"))]
+    members = [] if args.tasks else release_members(args.suite)
+    ids = args.tasks or [row["id"] for row in members]
+    if not ids:
+        parser.error("This suite has no released experiments")
     if len(set(map(internal_task_id, ids))) != len(ids):
         parser.error("The same task was selected more than once (possibly by an alias).")
     rows = plan(ids, args.model_config.resolve())
+    for row, member in zip(rows, members):
+        for field in ("record_id", "config", "seed", "max_calls", "wall_time_s"):
+            if row[field] != member[field]:
+                parser.error(f"{row['task']}: released {field} differs from resolved configuration")
+        if row["model_budget_basis"] != member["counter"]:
+            parser.error(f"{row['task']}: model call accounting differs from release")
     print(json.dumps(rows, indent=2, ensure_ascii=False), flush=True)
     if not (args.execute or args.dry_run):
         return 0

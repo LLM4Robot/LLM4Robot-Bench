@@ -116,7 +116,7 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
     options = ExecutionSettings() if dry_run else ExecutionSettings.from_config(config)
     legacy_persistent = (not dry_run and (config.task_id.startswith("L3-") or config.task_id == "L2-07")
                          and os.environ.get("GPT_BENCHMARK_PERSISTENT_MODEL_RETRY") == "1")
-    completed_budget = options.model_budget_basis == "completed_generations" or legacy_persistent
+    count_completed_decisions = options.model_budget_basis == "completed_generations" or legacy_persistent
     retry_model_errors = options.retry_model_errors or legacy_persistent
     from .grasp_guard import GraspGuard
     grasp_guard = None if dry_run or not config.include_depth or config.grasp_check_mode == "contact_inspection" else GraspGuard(config)
@@ -126,12 +126,14 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
                               if options.motion_completion == "settled" else None)
     mode = "dry_run" if dry_run else "simulation"
     recorder = EpisodeRecorder(output_root, config, mode, limit, run_directory=run_directory)
+    score_trace = None
     backend.run_directory = recorder.directory
     start = time.monotonic() - (recovery.used_wall if recovery is not None else 0.0)
     # Batch deadline includes simulator startup, before this runner was entered.
     external_deadline = float(os.environ.get("GPT_BENCHMARK_WALL_DEADLINE_MONOTONIC", "inf"))
     assessment = Assessment("not_evaluated", "Episode has not been evaluated")
     ticks = decisions = executed = timeouts = rejected = invalid_model_actions = 0
+    request_attempts = 0
     unreached_actions = 0
     last_unreached_motion = None
     rejected_stops = 0
@@ -175,6 +177,8 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
         assessment = task.evaluate(state, robot.feedback())
         if not dry_run:
             assessment = role_monitor.update(state.values["robot"], assessment)
+            if score_trace is not None:
+                score_trace.sample(task.last_sample)
         if dry_run and assessment.status != "not_evaluated":
             assessment = Assessment("not_evaluated", "Rejected task score during dry-run")
             raise ValueError("Dry-run must never produce a task score")
@@ -239,15 +243,18 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
         task.build_scene(backend, config)
         backend.reset(config.seed)
         task.reset(backend, config.seed)
+        if not dry_run and recovery is None and hasattr(task, "score_rules"):
+            from .score_trace import ScoreTrace
+            score_trace = ScoreTrace(recorder.directory, task, config.experiment_id)
         robot.reset(config.seed)
         policy.reset(config.seed)
-        policy.generation_failure_calls = 0
         feedback = robot.feedback()
         if recovery is not None:
             if dry_run:
                 raise ValueError("Physical recovery is not a dry run")
             feedback = recovery.restore(backend, robot, task, policy, role_monitor)
             decisions = recovery.used
+            request_attempts = recovery.total_calls
             ticks = recovery.snapshot.get("tick", 0)
             generation_failures = recovery.failures
             recovery.record(recorder)
@@ -281,16 +288,18 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
         status, reason = "finished", "model_call_limit"
         if recovery is not None and recovery.probe:
             raise EpisodeLimit("recovery_probe_complete")
-        policy_limit = getattr(getattr(policy, "settings", None), "max_calls", config.max_steps or 150)
+        from .budget import default_budget
+        policy_limit = getattr(getattr(policy, "settings", None), "max_calls", default_budget()[0])
         limits = [n for n in (options.max_decisions, policy_limit) if n]
         decision_limit = min(limits) if limits else None
-        while decision_limit is None or decisions < decision_limit:
+        while decision_limit is None or request_attempts < decision_limit:
             step = decisions + 1
             if assessment.status in {"succeeded", "failed", "invalid"}:
                 reason = "task_terminal"
                 break
             budget()
             decisions = step
+            request_attempts += 1
             t0 = time.monotonic()
             if consecutive_generation_failures:
                 model_retry_attempts += 1
@@ -319,20 +328,20 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
                     raise
                 generation_failures += 1
                 consecutive_generation_failures += 1
-                can_retry = completed_budget or decision_limit is None or decisions < decision_limit
+                can_retry = decision_limit is None or request_attempts < decision_limit
                 recorder.event({"event": "model_retry" if can_retry else "model_retry_exhausted",
                                 "step": step, "error": str(exc),
                                 "failure_number": consecutive_generation_failures,
                                 "retry_limit": None,
-                                "remaining_decisions": (None if decision_limit is None else decision_limit - decisions),
+                                "remaining_decisions": (None if decision_limit is None else decision_limit - request_attempts),
                                 "policy_time_s": time.monotonic() - t0,
                                 "simulation_time_s": observation.time_s,
                                 "retry_exhaustion": None if can_retry else "model_call_limit"})
+                if count_completed_decisions:
+                    decisions -= 1  # Preserve the historical decision statistic, independently of the cap.
                 if not can_retry:
                     raise
-                if completed_budget:
-                    policy.generation_failure_calls += 1
-                    decisions -= 1  # Failed generations do not consume the completed-decision budget.
+                if count_completed_decisions:
                     delay = (2., 4., 8., 16., 30.)[min(consecutive_generation_failures - 1, 4)]
                 else:
                     delay = GENERATION_RETRY_DELAYS_S[min(consecutive_generation_failures - 1, 2)]
@@ -409,7 +418,7 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
                     "Your stop request was rejected and consumed one decision. The scene and history are retained "
                     "for this single episode. Inspect the current images and measured state, "
                     "then continue or correct the task. No object pose or detailed score is supplied.",
-                    {"task_complete": False, "remaining_decisions": (None if decision_limit is None else decision_limit - decisions)})
+                    {"task_complete": False, "remaining_decisions": (None if decision_limit is None else decision_limit - request_attempts)})
                 observation = observe()
                 recorder.event({"event": "stop_rejected", "step": step, "action": asdict(action),
                                 "observation": recorder.observation(observation, step),
@@ -550,6 +559,11 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
                 final = {k: asdict(v) for k, v in robot.state().items()}
         except Exception:
             pass
+        if score_trace is not None:
+            try:
+                score_trace.close()
+            except (OSError, ValueError) as exc:
+                status, reason, error = "error", "recording_error", str(exc)
         for video in videos.values():
             try:
                 video.close()
@@ -561,12 +575,13 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
         evaluated = (not dry_run and not (recovery is not None and recovery.probe)
                      and ready and status == "finished"
                      and assessment.status in {"running", "succeeded", "failed"})
-        if evaluated and assessment.status == "running":
-            assessment = Assessment("failed", f"Episode ended before success: {reason}", assessment.metrics)
+        from .score_trace import finish_assessment
+        assessment = finish_assessment(assessment, evaluated, reason)
         result = {
             "task_id": config.experiment_id, "mode": mode, "status": status,
             **({"base_task_id": config.task_id} if config.experiment_id != config.task_id else {}),
             "termination_reason": reason, "completed_steps": ticks, "decisions": decisions,
+            "request_attempts": request_attempts,
             "model_calls": getattr(policy, "calls", 0), "executed_actions": executed,
             "model_thread_cleanup_complete": model_thread_cleanup_complete,
             "action_timeouts": timeouts, "rejected_actions": rejected, "policy_requested_stop": stopped,
@@ -576,7 +591,8 @@ def run_episode(config: TaskConfig, backend: Backend, robot: Robot, task: Task,
             "model_retry_attempts": model_retry_attempts,
             "generation_retry_limit": None,
             "persistent_model_retry": True,
-            "model_budget_basis": "completed_generations" if completed_budget else "all_requests",
+            "model_budget_basis": "all_requests",
+            "decision_count_basis": "completed_generations" if count_completed_decisions else "all_requests",
             "retry_model_errors": retry_model_errors,
             "rejected_stop_requests": rejected_stops,
             "grasp_check_rejections": grasp_guard.rejections if grasp_guard is not None else 0,

@@ -23,10 +23,25 @@ def _list(args) -> int:
         for spec in CHECKS.values():
             print(f"{spec.name} | {spec.description} | {spec.default_config}")
     else:
+        from .scenarios import index
+        for key, (_, task) in index().items():
+            if (not args.scene or key.split(".")[0] == args.scene.lower()) and (not args.level or task.get("level") == args.level):
+                print(f"{key} | {task['name']} | {task.get('code', 'sequence')} | {task['status']}")
+        if args.scene:
+            return 0
         for spec in TASKS.values():
+            if args.level and not spec.task_id.startswith(args.level + '-'):
+                continue
             status = "implemented" if spec.implemented else ("real_only" if spec.evidence == "real_only" else "template_only")
             print(f"{public_task_id(spec.task_id)} | {spec.name} | {status} | {spec.default_config} | {spec.evidence}")
     return 0
+
+
+def _replay(args):
+    from .score_trace import replay
+    result = replay(args.directory)
+    print(json.dumps(result, indent=2))
+    return 0 if result["matches_record"] else 2
 
 
 def _check(args) -> int:
@@ -50,11 +65,23 @@ def _validate_robot(args) -> int:
 
 def _inspect(args) -> int:
     from .workflow import workflow_metadata
+    from .scenarios import describe, index
+    if args.task in index():
+        if args.config or args.depth is not None:
+            raise ValueError("Scenario inspection reads its declared contract")
+        print(json.dumps(describe(args.task), ensure_ascii=False, indent=2))
+        return 0
     spec, config = resolve_task(args.task, args.config, depth=args.depth)
     if spec.factory is not None:
         prepare = getattr(spec.factory, "prepare_config", None)
         if prepare is not None:
             config = prepare(config)
+    evidence = spec.evidence
+    if config.raw["task"].get("implementation") == "household":
+        from .tasks.bench.arm_selection import resolve_bench_spec
+
+        design = resolve_bench_spec(config.raw["task"], config.robot)
+        evidence = f"{design.mechanism}; {design.limitations}"
     audit = audit_robot(config.robot)
     print(json.dumps({
         "task_id": spec.task_id, "public_task_id": public_task_id(spec.task_id),
@@ -71,7 +98,7 @@ def _inspect(args) -> int:
         "save_depth": config.save_depth,
         "asset_path": str(config.asset_path) if config.asset_path else None,
         "asset_exists": config.asset_path.exists() if config.asset_path else False,
-        "evidence": spec.evidence,
+        "evidence": evidence,
     }, ensure_ascii=False, indent=2))
     return 0 if audit.valid else 2
 
@@ -104,7 +131,13 @@ def create_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     listing = sub.add_parser("list", help="列出任务、默认配置与实现状态")
     listing.add_argument("--checks", action="store_true", help="列出工程检查")
+    listing.add_argument("--scene", help="Select a V2 workflow, e.g. W3")
+    listing.add_argument("--level", choices=("L1", "L2", "L3"))
     listing.set_defaults(handler=_list)
+
+    replay = sub.add_parser("replay-score", help="Replay the scoring evidence of a finished episode")
+    replay.add_argument("directory", type=Path)
+    replay.set_defaults(handler=_replay)
 
     check = sub.add_parser("check", help="按名称运行工程检查或单回合任务闭环验证")
     check.add_argument("name", choices=tuple(CHECKS))

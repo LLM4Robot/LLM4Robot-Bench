@@ -15,7 +15,8 @@ from robot_tasks.config import ExecutionSettings
 from robot_tasks.initial_layout import scene_record
 from robot_tasks.policies.gpt import GPTPolicy
 from robot_tasks.policies.model_config import load_gpt_settings
-from robot_tasks.registry import TASKS, resolve_task
+from robot_tasks.registry import resolve_task
+from robot_tasks.suites import release_members
 from robot_tasks.tasks.bench.arm_selection import resolve_bench_spec
 
 LOCK = ROOT / "configs/benchmark/task_contract.json"
@@ -59,7 +60,8 @@ def digest(value):
 def snapshot():
     settings = load_gpt_settings(ROOT / "configs/models/gpt.toml")
     tasks = {}
-    for key in sorted(k for k in TASKS if k.startswith("L")):
+    for member in release_members("all"):
+        key = member["record_id"]
         spec, config = resolve_task(key)
         prepared = spec.factory.prepare_config(config)
         simulation = asdict(SimulationSettings.from_config(prepared))
@@ -105,7 +107,10 @@ def snapshot():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--write-lock", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--semantics-only", action="store_true",
+                      help="Compare all frozen per-task behavioral hashes; omit source-byte checks")
+    mode.add_argument("--write-lock", action="store_true",
                         help="Intentional protocol change only; never use to hide a regression")
     args = parser.parse_args()
     actual = snapshot()
@@ -116,12 +121,15 @@ def main():
     if expected["schema_version"] != actual["schema_version"]:
         raise SystemExit("Unsupported task contract schema")
     changes = []
-    for section in ("tasks", "protected_files"):
+    for section in (("tasks",) if args.semantics_only else ("tasks", "protected_files")):
         for name in sorted(set(expected[section]) | set(actual[section])):
             if expected[section].get(name) != actual[section].get(name):
                 changes.append(f"{section}/{name}")
     if changes:
         raise SystemExit("Task contract changed:\n" + "\n".join(changes))
+    if args.semantics_only:
+        print(f"Task semantics verified: {len(actual['tasks'])} configurations")
+        return
     print(f"Task contract verified: {len(actual['tasks'])} tasks; "
           f"{len(actual['protected_files'])} protected files; no model calls")
 
