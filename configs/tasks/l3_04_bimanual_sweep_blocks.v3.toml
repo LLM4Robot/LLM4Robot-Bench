@@ -60,11 +60,6 @@ description = """
 Complete 2026-10-15 assets: room, table, robot mounts, lighting and task props. Robot initial joints and gripper openings follow the per-task video-visible setup. All camera views use the shared L3-01 rig. Prop placements follow the delivered video reconstruction. Task left/right use the robot perspective; overview-image left/right are reversed. L3-03 reuses two independent book bodies from L2-02; L3-04 uses three blocks and a fixed pan. Initial prop poses follow the supplied 2026-10-19 real videos. Physical parameters remain uncalibrated.
 """
 
-# Standard experiment budget: 150 model calls or five hours, whichever comes first.
-[runtime]
-max_wall_time_s = 18000.0
-
 [execution]
 model_budget_basis = "completed_generations"
 retry_model_errors = true
-max_decisions = 150

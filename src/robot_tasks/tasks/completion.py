@@ -30,18 +30,22 @@ def completion_instruction(config: TaskConfig) -> str:
 def require_home(
     assessment: Assessment, robot_state: Mapping[str, ArmState], config: TaskConfig
 ) -> Assessment:
-    settings = config.raw.get("completion", {})
+    return check_home(assessment, robot_state, config.raw.get("completion", {}),
+                      {m.name: m.home_positions_rad for m in config.robot.mounts})
+
+
+def check_home(assessment, robot_state, settings, home_positions):
     if not settings.get("return_home", False) or assessment.status in {"failed", "invalid"}:
         return assessment
     tolerance = float(settings.get("home_tolerance_rad", 0.05))
     if not np.isfinite(tolerance) or tolerance <= 0:
         raise ValueError("completion.home_tolerance_rad must be finite and positive")
     errors = {}
-    for mount in config.robot.mounts:
-        state = robot_state.get(mount.name)
+    for arm, target in home_positions.items():
+        state = robot_state.get(arm)
         q = np.asarray(state.joint_positions_rad if state else (), dtype=float)
-        home = np.asarray(mount.home_positions_rad)
-        errors[mount.name] = (
+        home = np.asarray(target)
+        errors[arm] = (
             float(np.max(np.abs(q - home)))
             if q.shape == home.shape and np.isfinite(q).all() else None
         )

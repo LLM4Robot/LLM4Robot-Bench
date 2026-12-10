@@ -42,26 +42,15 @@ class BenchTask:
             raise ValueError(
                 f"{config.task_id} requires manipulation={spec.arms}, observation={spec.observers}"
             )
-        constrained = config.task_id in {
-            "L2-01",
-            "L2-02",
-            "L2-03",
-            "L2-04",
-            "L2-05",
-            "L2-06",
-            "L2-07",
-            "L3-01",
-            "L3-03",
-            "L3-04",
-        }
+        from .legacy_config import V1_EMPTY_HANDS, grasp_mode
         return replace(
             config,
             instruction=config.instruction + (
                 "" if reference or spec.facts in config.instruction
                 else "\nDeclared prop facts and guidance:\n" + spec.facts
             ) + notes + completion_instruction(config),
-            grasp_check_mode="contact_inspection" if constrained else "lift",
-            initial_state_description="Both hands start empty. Props are physically supported in the declared initial layout. No task object is pre-attached to a gripper.",
+            grasp_check_mode=grasp_mode(config.task_id),
+            initial_state_description=V1_EMPTY_HANDS,
         )
 
     def build_scene(self, backend, config):
@@ -103,6 +92,9 @@ class BenchTask:
     def reset(self, backend, seed):
         from .evaluation import BenchEvaluator
 
+        from ...score_trace import ScoreRules
+        self.score_rules = ScoreRules.from_config(self.config)
+        self.last_sample = None
         self.scene.reset(seed)
         from .observer_contact import ObserverContactMonitor
 
@@ -139,11 +131,10 @@ class BenchTask:
         # paused frame must not re-run either stateful evaluator.
         if now == self._last_evaluation_time:
             return self._last_assessment
-        assessment = self.evaluator.update(now, self.scene.measure())
-        evidence = getattr(self.scene, "observer_evidence", lambda: {})()
-        from ..completion import require_home
+        from ...score_trace import measure_sample, evaluate_sample
 
-        assessment = require_home(assessment, state.values["robot"], self.config)
-        self._last_assessment = self.observer_monitor.update(now, evidence, assessment)
+        self.last_sample = measure_sample(self.scene, now, state.values["robot"])
+        self._last_assessment = evaluate_sample(self.evaluator, self.observer_monitor,
+                                                self.last_sample, self.score_rules)
         self._last_evaluation_time = now
         return self._last_assessment

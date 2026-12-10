@@ -1,0 +1,9 @@
+{
+  "tabletop-r5": {
+    "robot": "configs/robots/r5_video_20261015.toml",
+    "workflow": "configs/workflows/gpt_default.toml",
+    "camera": "configs/cameras/r5_tuojing_lab.toml",
+    "status": "provisional",
+    "description": "继承平台默认值。W3 实物标定与物理参数待测。"
+  }
+}

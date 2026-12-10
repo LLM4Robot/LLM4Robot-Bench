@@ -1,12 +1,14 @@
 """Non-secret Responses API settings. Credentials are resolved at call time."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 import math
 import os
 from pathlib import Path
 import re
 import tomllib
 from urllib.parse import urlsplit
+
+from ..budget import default_budget
 
 
 @dataclass(frozen=True)
@@ -19,7 +21,7 @@ class GPTSettings:
     structured_output: bool = True
     max_output_tokens: int | None = None
     history_steps: int = 2
-    max_calls: int = 150  # Zero explicitly disables the model-call cap.
+    max_calls: int = field(default_factory=lambda: default_budget()[0])  # Zero explicitly disables the model-call cap.
     image_max_edge: int = 768
     transport: str = "responses"
     codex_bin: str = "codex"

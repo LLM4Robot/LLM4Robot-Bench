@@ -1,0 +1,52 @@
+{
+  "marker": {
+    "name": "可盖帽白板笔",
+    "physical_revision": null,
+    "simulation_asset": null
+  },
+  "marker-cap": {
+    "name": "对应笔帽",
+    "physical_revision": null,
+    "simulation_asset": null
+  },
+  "marker-stand": {
+    "name": "笔与笔帽支架",
+    "physical_revision": null,
+    "simulation_asset": null
+  },
+  "pen-holder": {
+    "name": "固定宽口笔筒",
+    "physical_revision": null,
+    "simulation_asset": null
+  },
+  "board": {
+    "name": "固定白板",
+    "physical_revision": null,
+    "simulation_asset": null
+  },
+  "eraser": {
+    "name": "板擦",
+    "physical_revision": null,
+    "simulation_asset": null
+  },
+  "ink-template": {
+    "name": "初始字迹模板",
+    "physical_revision": null,
+    "simulation_asset": null
+  },
+  "blocks": {
+    "name": "三个清扫方块",
+    "physical_revision": null,
+    "simulation_asset": null
+  },
+  "brush": {
+    "name": "刷子及握持块",
+    "physical_revision": null,
+    "simulation_asset": null
+  },
+  "dustpan": {
+    "name": "固定簸箕",
+    "physical_revision": null,
+    "simulation_asset": null
+  }
+}

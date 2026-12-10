@@ -57,18 +57,8 @@ class IsaacSimBackend:
         self.include_depth = config.include_depth
         if self.include_depth and not self.settings.camera_profile:
             raise ValueError("Depth capture requires a camera rig profile")
-        if self.settings.camera_profile:
-            from ..cameras.profile import load_camera_rig
-            self.camera_profile = load_camera_rig(config.source.parent / self.settings.camera_profile)
-            if self.video_delivery:
-                from ..video_delivery import camera_profile
-                self.camera_profile = camera_profile(self.camera_profile, config.scene_id)
-            elif "camera_position" in config.raw.get("simulation", {}):
-                from ..cameras.overview import override_overview
-                self.camera_profile = override_overview(self.camera_profile, self.settings)
-            self.camera_profile.select(config.cameras)
-        elif config.cameras != ("overview",):
-            raise ValueError("Multiple cameras require simulation.camera_profile")
+        from ..cameras.overview import effective_camera_rig
+        self.camera_profile = effective_camera_rig(config, self.settings)
         self.runtime_storage = configure_windows_storage()
         self._physics_dt = config.physics_dt_s
         try:

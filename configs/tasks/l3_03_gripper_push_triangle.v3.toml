@@ -63,11 +63,6 @@ description = """
 双臂协作推叠书转移。两本书叠放在桌面的一个黑色矩形框内，另一个黑色矩形框为目标区域。左右臂使用夹爪共同推动整叠书，从起始框移至目标框，并在移动过程中使整叠书沿桌面旋转一整圈（360°）。全程保持两本书叠放且由桌面承托，禁止抓取或抬起。最终两本书均完全进入目标框，不要求居中或固定朝向。
 """
 
-# Standard experiment budget: 150 model calls or five hours, whichever comes first.
-[runtime]
-max_wall_time_s = 18000.0
-
 [execution]
 model_budget_basis = "completed_generations"
 retry_model_errors = true
-max_decisions = 150

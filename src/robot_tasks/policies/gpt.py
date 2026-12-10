@@ -327,7 +327,7 @@ class GPTPolicy:
 
     def act(self, context: PolicyInput) -> Action:
         self.last_exchange = {}  # Input validation errors must not re-log an earlier API call.
-        if self.settings.max_calls > 0 and self.calls - getattr(self, "generation_failure_calls", 0) >= self.settings.max_calls:
+        if self.settings.max_calls > 0 and self.calls >= self.settings.max_calls:
             raise ModelError("Episode model-call budget exhausted")
         message, frame_info, comparisons, image_sizes = self.observation_message(context)
         observation = context.observation

@@ -160,6 +160,12 @@ def load_config(path: Path, *, depth: bool | None = None) -> TaskConfig:
         raise ValueError(f"{raw['task'].get('id', source.name)} is real-only and cannot run in simulation")
     if type(raw.get("schema_version")) is not int or raw["schema_version"] != 2:
         raise ValueError("Use schema_version = 2 with an R5 robot.profile and active_arms; legacy robot configs are not supported")
+    contract = None
+    if "." in raw.get("task", {}).get("id", ""):
+        from .scenarios import apply_contract, describe
+
+        contract = describe(raw["task"]["id"])
+        apply_contract(raw, contract)
     from .workflow import load_workflow
     raw, workflow_source, workflow_settings = load_workflow(source, raw)
     information_raw = raw.get("model_information", {})
@@ -185,21 +191,11 @@ def load_config(path: Path, *, depth: bool | None = None) -> TaskConfig:
     for label, value in (("task.id", task["id"]), ("task.instruction", task["instruction"])):
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{label} must be a nonempty string")
-    if "variant_id" in task:
-        l1 = task["id"] in {"L1-01", "L1-02", "L1-03", "L1-04", "L1-05"}
-        l2 = task["id"] in {"L2-01", "L2-02", "L2-03", "L2-04", "L2-05", "L2-06"}
-        versioned_scene = task["id"] in {"L2-07", "L3-01", "L3-02", "L3-03", "L3-04"}
-        if (task["variant_id"] != task["id"] + "_v3"
-                or task.get("scene_delivery") != "video_20261015"
-                or not ((l1 and task.get("initial_placement_profile") == "l1_xy_random_p03_20261018")
-                        or (l2 and task.get("initial_layout") == "l2_p01")
-                        or (versioned_scene and task.get("scene_variant") == task["variant_id"]))):
-            raise ValueError("variant_id requires a matching initial layout or versioned scene")
-    if "scene_variant" in task:
-        from .video_delivery import scenes
-        if (task["scene_variant"] != task.get("variant_id")
-                or task["scene_variant"] not in scenes()):
-            raise ValueError("scene_variant must select the registered variant scene")
+    if task.get("implementation") in {"household", "loose_nut"} or task["id"].startswith(("L1-", "L2-", "L3-")):
+        from .tasks.bench.legacy_config import validate_variant
+        validate_variant(task)
+    elif "variant_id" in task and not str(task["variant_id"]).startswith(task["id"] + "."):
+        raise ValueError("A scenario variant must be namespaced by its task ID")
     if (not isinstance(robot, dict) or not {"profile", "active_arms"}.issubset(robot)
             or set(robot) - {"profile", "active_arms", "observation_arms"}):
         raise ValueError("robot must contain only profile and active_arms, with optional observation_arms; this project uses R5 exclusively")
@@ -256,6 +252,7 @@ def load_config(path: Path, *, depth: bool | None = None) -> TaskConfig:
     return TaskConfig(
         source=source, raw=raw, task_id=task["id"], instruction=task["instruction"],
         robot=profile, arms=arms, cameras=cameras,
+        initial_state_description=contract["task"]["initial"] if contract else "",
         seed=seed, max_steps=max_steps,
         max_wall_time_s=float(wall_time),
         control_dt_s=control_dt, physics_dt_s=physics_dt,

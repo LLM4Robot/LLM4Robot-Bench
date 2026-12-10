@@ -1,0 +1,28 @@
+{
+  "id": "w3.store-marker",
+  "code": "L1-05",
+  "level": "L1",
+  "name": "把带帽的笔放入笔筒",
+  "kind": "operation",
+  "status": "specified",
+  "assets": [
+    "marker",
+    "marker-cap",
+    "marker-stand",
+    "pen-holder"
+  ],
+  "initial": "使用与 L2-06 相同的笔和笔帽；笔帽已盖到位，整支笔放在可夹取的支架上。笔筒固定、开口朝上且筒内为空，筒口与笔之间为宽松配合；支架留出夹爪接近空间。",
+  "instruction": "Place the capped marker into the pen holder and release it so that it remains inside without gripper support. Keep the cap on.",
+  "success": "笔从筒口放入，由笔筒承托；夹爪释放后稳定留在筒内，笔帽仍连接。仍被夹持、搭在筒沿或落在筒外均不算完成。",
+  "required": [
+    "holder-supports-marker",
+    "marker-released",
+    "cap-retained"
+  ],
+  "evidence": {
+    "real": "查看连续录像中的放入、松爪及松爪后状态，并检查末帧：笔由笔筒承托、未被夹爪托住，笔帽未脱落。遮挡时补充观察，不凭单帧推断成功。",
+    "simulation": "按笔筒实际内腔检查笔的进入与承托关系，结合夹爪释放状态、随后状态和渲染图复核；不能仅以笔中心靠近筒口判成功。"
+  },
+  "open_questions": "草案。待实物确定笔、笔筒及支架尺寸、摆放位置与稳定观察时长；不增加机械臂归位要求。串联执行时接续 L2-06 的实际终态，不人工把笔重新摆回支架。",
+  "variants": []
+}

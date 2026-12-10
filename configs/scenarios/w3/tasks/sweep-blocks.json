@@ -1,0 +1,26 @@
+{
+  "id": "w3.sweep-blocks",
+  "code": "L3-02",
+  "level": "L3",
+  "name": "扫方块入簸箕（V1 L3-04）",
+  "kind": "operation",
+  "status": "specified",
+  "assets": [
+    "blocks",
+    "brush",
+    "dustpan"
+  ],
+  "initial": "三个方块呈三角形摆在桌面，起始均在簸箕外；簸箕固定、前缘贴桌，入口通畅。刷子靠在一旁可夹取的位置，刷柄握持块和固定件按实物适配。",
+  "instruction": "Use the brush to sweep all three blocks from the tabletop into the dustpan. Leave all three blocks resting inside the dustpan.",
+  "success": "三个方块全部进入簸箕接料区域并留在其中，由簸箕承托；有方块在外、卡在入口边缘或仍依靠刷子／夹爪托住均不算完成。须使用刷子清扫。",
+  "required": [
+    "brush-used",
+    "all-blocks-supported-inside"
+  ],
+  "evidence": {
+    "real": "从过程录像确认使用刷子清扫；结束后检查三个方块是否均在簸箕内并被承托。入口和夹爪遮挡时补充观察，不把正在经过入口的方块算作完成。",
+    "simulation": "按簸箕实际接料边界检查三个方块的完整几何范围、承托及结束状态，并结合动作日志／录像确认使用刷子清扫；不只统计方块中心或与簸箕的短暂接触。"
+  },
+  "open_questions": "草案，沿用任务池 L3。待实物确认方块尺寸、起始三角形位置、簸箕接料边界和稳定观察时长；不限定必须逐个扫，不要求刷子或机械臂归位。",
+  "variants": []
+}

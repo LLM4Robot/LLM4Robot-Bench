@@ -22,7 +22,8 @@ from uuid import uuid4
 from .config import load_config
 from .paths import PROJECT_ROOT
 from .policies.model_config import load_gpt_settings
-from .registry import TASKS, resolve_task
+from .registry import TASKS, resolve_task, task_spec
+from .suites import release_members
 from .task_ids import internal_task_id
 from .runtime_config import load_runtime
 
@@ -445,13 +446,15 @@ def summarize(root, manifest, state):
 
 def create_batch(root, args, model, runtime):
     # Variants are opt-in; --all keeps the original benchmark task pool.
-    ids = args.tasks or sorted(key for key, spec in TASKS.items()
-                              if key.startswith("L") and spec.base_task_id is None)
+    ids = args.tasks or [row["record_id"] for row in release_members("original")]
     ids = [internal_task_id(key) for key in ids]
-    if len(set(ids)) != len(ids) or any(key not in TASKS for key in ids):
+    if len(set(ids)) != len(ids):
         raise ValueError("Task IDs must be registered and unique")
+    specs = [task_spec(key) for key in ids]
     settings = load_gpt_settings(model)
-    options = {"max_calls": args.max_calls if args.max_calls is not None else 150, "wall_time_s": args.wall_time_s if args.wall_time_s is not None else 18000.,
+    from .budget import default_budget
+    calls, seconds = default_budget()
+    options = {"max_calls": args.max_calls if args.max_calls is not None else calls, "wall_time_s": args.wall_time_s if args.wall_time_s is not None else seconds,
                "startup_grace_s": args.startup_grace_s if args.startup_grace_s is not None else 300.,
                "seed": args.seed if args.seed is not None else 0, "reasoning_effort": args.reasoning_effort or settings.reasoning_effort,
                "dry_run": bool(args.dry_run), "gui": bool(args.gui), "depth": args.depth}
@@ -470,8 +473,7 @@ def create_batch(root, args, model, runtime):
     inputs += [PROJECT_ROOT / "assets/tuojing" / name for name in ("video_20261015.json", "video_scoring_geometry.json")]
     inputs += list((PROJECT_ROOT / "configs/task_references").glob("*.json"))
     tasks = []
-    for key in ids:
-        spec = TASKS[key]
+    for key, spec in zip(ids, specs):
         task = {"id": key, "name": spec.name, "cameras": []}
         inputs.append(spec.default_config)
         if not spec.implemented:

@@ -1,0 +1,28 @@
+{
+  "id": "w3.cap-marker",
+  "code": "L2-06",
+  "level": "L2",
+  "name": "给笔盖上笔帽",
+  "kind": "operation",
+  "status": "specified",
+  "assets": [
+    "marker",
+    "marker-cap",
+    "marker-stand"
+  ],
+  "initial": "笔与配套笔帽分离，分别放在留有夹爪净空的支架上；笔端和笔帽开口可见，笔帽未预先套入。使用与 L1-05 相同的笔和笔帽；夹爪从未预抓物体的状态开始。",
+  "instruction": "Fit the cap fully onto the marker, then release the cap so that it stays attached. Do not damage either part.",
+  "success": "笔帽完全盖到位；夹爪不再夹持或托住笔帽后，笔帽仍与笔身稳定连接，无可见破裂或永久变形。仅碰到笔端、虚套或靠夹爪维持连接不算完成。",
+  "required": [
+    "cap-seated",
+    "cap-released",
+    "cap-retained",
+    "parts-undamaged"
+  ],
+  "evidence": {
+    "real": "用同一支笔人工正常盖合后的照片作为到位参照，检查盖帽位置、松开笔帽后的连接状态及可见损伤；保留过程录像。不要求同时释放笔身。",
+    "simulation": "检查笔帽相对笔身的插入深度与对齐关系，并在释放笔帽后确认连接保持；结合渲染图复核。仿真须先实现并核对实物盖合阻力和保持机制，不能仅凭模型重叠或自动吸附判成功。"
+  },
+  "open_questions": "草案，沿用任务池暂定 L2。待实物确认笔帽类型、到位深度、盖合阻力及保持状态；仿真实现未验证前不填结果。不要求把两件物体放回桌面。",
+  "variants": []
+}

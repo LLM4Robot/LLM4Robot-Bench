@@ -112,12 +112,9 @@ class ModelInformation:
 
 
 def _selected_cameras(config):
-    from .cameras.profile import load_camera_rig
-    profile = config.raw.get("simulation", {}).get("camera_profile")
-    if not profile:
-        return None, ()
-    rig = load_camera_rig(config.source.parent / profile)
-    return rig, rig.select(config.cameras)
+    from .cameras.overview import effective_camera_rig
+    rig = effective_camera_rig(config)
+    return rig, rig.select(config.cameras) if rig else ()
 
 
 def information_notes(config) -> dict:

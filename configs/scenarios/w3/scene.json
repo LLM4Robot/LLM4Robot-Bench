@@ -1,0 +1,21 @@
+{
+  "id": "w3",
+  "name": "书桌整理与清洁",
+  "platform": "tabletop-r5",
+  "layout": "固定桌面双臂。笔和笔帽共用同一套实物与数字资产；分区放置笔具、白板和清扫用品。位置、尺度及相机实测待确认。",
+  "assets": [
+    "marker",
+    "marker-cap",
+    "marker-stand",
+    "pen-holder",
+    "board",
+    "eraser",
+    "ink-template",
+    "blocks",
+    "brush",
+    "dustpan"
+  ],
+  "overrides": {},
+  "arm_permissions": "待真机组确认每项任务可操作臂与仅观察臂。",
+  "reset": "standalone_at_start; sequence_at_start_only"
+}
