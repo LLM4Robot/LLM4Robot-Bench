@@ -16,6 +16,22 @@
 - 想更快：`GPT_BENCHMARK_IK_SEEDS=1 GPT_BENCHMARK_TRAJOPT_SEEDS=1 bash tools/teleop.sh ...`
   （seeds 越低越快，但复杂姿态 IK 成功率可能下降；当前 0.83s/步是流畅与成功的折中）。
 
+## IK 失败不再杀死会话（容错修复）
+
+曾出现：连续同向 jog 到工作空间边界/奇异位形时，planner 返回 `goal_ik_not_found`
+（`PlanningFailure`），异常从 `worker → client.plan → robot.apply → 主循环 bridge.apply`
+一路冒泡，导致**整个进程退出、viewer 停止、浏览器画面变裂图**。这曾表现为"运行中突然断流"。
+
+已修复（commit `cac751e`，仅工具层 `tools/teleop/r5_bridge.py`，不动架构）：
+`R5Bridge.apply()` 捕获 `ValueError`（`PlanningFailure` 是其子类），把失败转成
+`REJECT arm=... code=...` 日志并调用一次 `idle_step()` 保持场景存活，**跳过该步而非退出**。
+架构在拒绝时会保留上一目标（adapters.py: "Retain previous targets"），因此跳过是安全的。
+验证：用真实 `PlanningFailure` mock `robot.apply` 抛错，`apply()` 返回 REJECT、backend 存活、`RESILIENCE_TEST_OK`。
+
+**使用影响**：现在遇到不可达目标，终端会打印 `STEP n REJECT arm=... code=goal_ik_not_found ...`，
+机械臂保持原位，你可以换方向/降速继续，会话不会中断。若连续 REJECT，说明目标已在工作空间
+边界，反向 jog 或按 `2/1` 降速即可。
+
 通过长按键盘按键，在 SSH 终端里 jog 选中机械臂的末端执行器（EEF）。控制链路与仓库固有仿真架构**完全解耦**：改键位、速度或坐标逻辑不会触碰任何 `robot_tasks` 代码。
 
 ## 分层结构（独立性设计）
