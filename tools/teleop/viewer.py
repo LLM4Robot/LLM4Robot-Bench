@@ -34,14 +34,17 @@ img{max-width:560px;display:block;background:#000}
 .help{margin-top:12px;color:#aaa;line-height:1.7;font-size:13px}
 kbd{background:#222;border:1px solid #444;border-radius:3px;padding:1px 5px;color:#ddd}
 #state{color:#6c6;font-weight:500}
+#evt{margin-top:8px;padding:6px 10px;border-radius:4px;font-weight:500;min-height:20px}
+#evt.ok{color:#6c6}
+#evt.reject{background:#4a1c1c;color:#ffb4b4;border:1px solid #a44}
 </style></head><body>
 <h3>R5 teleop <span id="state">connecting…</span></h3>
 <div class="grid" id="g"></div>
+<div id="evt" class="ok">状态正常</div>
 <div class="help">
 <b>操作</b>：先按 <kbd>L</kbd>/<kbd>R</kbd> 选左/右臂，再<b>长按</b>
-<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>Q</kbd><kbd>E</kbd>
-（前/后/左/右/上/下，EEF 局部坐标）、<kbd>Z</kbd>/<kbd>X</kbd> 合/开夹爪、
-<kbd>J</kbd>/<kbd>K</kbd> 腕顺/逆时针；<kbd>1</kbd>~<kbd>4</kbd> 速度 x1~x4。
+移动键 <kbd>W</kbd>前 <kbd>S</kbd>后 <kbd>A</kbd>左 <kbd>D</kbd>右 <kbd>Q</kbd>上 <kbd>E</kbd>下（EEF 局部坐标）、
+<kbd>Z</kbd>/<kbd>X</kbd> 合/开夹爪、<kbd>J</kbd>/<kbd>K</kbd> 腕顺/逆时针；<kbd>1</kbd>~<kbd>4</kbd> 速度 x1~x4。
 松开即停。点此页面获得键盘焦点。
 </div>
 <script>
@@ -68,8 +71,16 @@ document.addEventListener('keyup', e=>{
   const k = e.key.toLowerCase();
   if (KEYS.includes(k)) { e.preventDefault(); send(k,'up'); }
 });
+const evt = document.getElementById('evt');
 setInterval(()=>{ fetch('/keys').then(r=>r.json()).then(j=>{
   state.textContent = j.arm ? ('| arm='+j.arm+' speed=x'+j.speed) : '| select L/R';
+  if (j.event && j.event.msg) {
+    evt.className = 'reject';
+    evt.textContent = '⚠ ' + j.event.msg;
+  } else {
+    evt.className = 'ok';
+    evt.textContent = '状态正常';
+  }
 }).catch(()=>{});}, 400);
 </script></body></html>""".encode("utf-8")
 
@@ -102,8 +113,12 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, jpg, "image/jpeg")
         elif parsed.path == "/keys":
             with self.state.lock:
-                info = {"arm": self.state.arm, "speed": self.state.speed}
-            self._send(200, json.dumps(info).encode(), "application/json")
+                info = {
+                    "arm": self.state.arm,
+                    "speed": self.state.speed,
+                    "event": dict(self.state.event),
+                }
+            self._send(200, json.dumps(info, ensure_ascii=False).encode("utf-8"), "application/json")
         else:
             with self.state.lock:
                 cams = sorted(self.state.frames)
@@ -140,6 +155,7 @@ class BrowserViewer:
         self.arm = None
         self.speed = 1
         self.grip = None        # pending normalized gripper command
+        self.event = {"msg": "", "kind": "ok"}  # latest planner/IK status for the page
         self.lock = threading.Lock()
         self._last = 0.0
         self._httpd = None
@@ -178,6 +194,15 @@ class BrowserViewer:
         with self.lock:
             g, self.grip = self.grip, None
             return g
+
+    def set_event(self, msg, kind="reject"):
+        """Publish a planner/IK status message to the browser (thread-safe)."""
+        with self.lock:
+            self.event = {"msg": str(msg), "kind": kind}
+
+    def clear_event(self):
+        with self.lock:
+            self.event = {"msg": "", "kind": "ok"}
 
     def publish(self, frames):
         now = time.monotonic()

@@ -123,12 +123,32 @@ def run(args):
                 break
 
             if intent is not None:
-                log = bridge.apply(intent)
-                steps += 1
-                if log:
-                    print(f"STEP {steps} {log}", flush=True)
+                try:
+                    log = bridge.apply(intent)
+                    steps += 1
+                    if log:
+                        print(f"STEP {steps} {log}", flush=True)
+                        if viewer is not None:
+                            if log.startswith("REJECT"):
+                                # Surface IK/collision/reach failures on the web page so
+                                # every viewer can see why a commanded jog did not move.
+                                viewer.set_event(log)
+                            elif viewer.event.get("kind") != "ok":
+                                viewer.clear_event()
+                except Exception as exc:
+                    # Last-resort guard: no single bad step may kill the session.
+                    print(f"STEP_ERROR {type(exc).__name__}: {str(exc)[:120]}", flush=True)
+                    if viewer is not None:
+                        viewer.set_event(f"执行异常 {type(exc).__name__}: {str(exc)[:90]}")
+                    try:
+                        bridge.idle_step()
+                    except Exception:
+                        pass
             else:
-                bridge.idle_step()
+                try:
+                    bridge.idle_step()
+                except Exception as exc:
+                    print(f"IDLE_ERROR {type(exc).__name__}: {str(exc)[:120]}", flush=True)
 
             if viewer is not None:
                 try:
