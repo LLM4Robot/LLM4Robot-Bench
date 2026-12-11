@@ -122,7 +122,19 @@ class R5Bridge:
             commands.append(ArmCommand(arm, "gripper", (width,)))
         if not commands:
             return None
-        self.robot.apply(Action(tuple(commands), self.config.control_dt_s))
+        # A single unreachable/unsafe jog target must not tear down the whole
+        # teleop session. The adapter retains the previous targets on rejection
+        # (see adapters.py: "Retain previous targets for BOTH arms"), so skipping
+        # this one step and advancing physics is safe. PlanningFailure subclasses
+        # ValueError, so catching ValueError here covers IK/collision/reach
+        # rejections without swallowing unrelated errors.
+        try:
+            self.robot.apply(Action(tuple(commands), self.config.control_dt_s))
+        except ValueError as exc:
+            diagnostic = getattr(exc, "diagnostic", None)
+            code = diagnostic.get("code", "invalid_target") if isinstance(diagnostic, dict) else type(exc).__name__
+            self.backend.step(self.config.control_dt_s)  # keep scene alive
+            return f"REJECT arm={arm} code={code} ({str(exc)[:80]})"
         for _ in range(self.jog_ticks):
             self.backend.step(self.config.control_dt_s)
             if self.robot.feedback().status in ("completed", "collision_blocked"):
