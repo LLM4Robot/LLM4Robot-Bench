@@ -1,4 +1,20 @@
-# teleop_keyboard — SSH 终端键盘遥操作 R5 双臂
+# teleop_keyboard — R5 双臂键盘遥操作（独立分支 xcb_teleoperation_dev）
+
+本工具位于**独立目录/分支** `/home/chenbo/llm4robot/third-party/xcb_teleoperation_dev`
+（分支 `xcb_teleoperation_dev`，HEAD 基于 `dev_2.0.0_xcb`），与真正的 GPT 仿真实验
+（`dev_2.0.0_xcb`）完全隔离，可同时运行、互不干扰。浏览器一体化：`--viewer-port` 提供
+三路相机画面 + 网页键盘控制，本地只需浏览器。
+
+## 性能（卡顿原因与优化，实测）
+
+- 根因：cuRobo `num_ik_seeds=32` 时每次 jog 的 solve 稳定 3.4–3.6 秒，是瓶颈（非网络/画面）。
+- 本分支把 seeds 改为**环境变量可配置、默认仍是 32**（不影响实验），`teleop.sh` 启动时
+  默认设 `GPT_BENCHMARK_IK_SEEDS=6 / TRAJOPT_SEEDS=2`；设成 `1/1` 实测 solve 降到 0.83 秒/次
+  （首次含 JIT 仍 ~3.4s）。
+- 工具层把 jog 连续执行长度从 8 tick 提到 24 tick、步长 0.005→0.012 m：一次规划后机械臂
+  连续运动更久，观感明显连贯。
+- 想更快：`GPT_BENCHMARK_IK_SEEDS=1 GPT_BENCHMARK_TRAJOPT_SEEDS=1 bash tools/teleop.sh ...`
+  （seeds 越低越快，但复杂姿态 IK 成功率可能下降；当前 0.83s/步是流畅与成功的折中）。
 
 通过长按键盘按键，在 SSH 终端里 jog 选中机械臂的末端执行器（EEF）。控制链路与仓库固有仿真架构**完全解耦**：改键位、速度或坐标逻辑不会触碰任何 `robot_tasks` 代码。
 
@@ -24,7 +40,7 @@
 第 1 步 — 确认脚本存在并从任意目录跑离线自检（不需要仿真环境）：
 
 ```bash
-bash /home/chenbo/llm4robot/third-party/dev_2.0.0_xcb/tools/teleop.sh --self-test
+bash /home/chenbo/llm4robot/third-party/xcb_teleoperation_dev/tools/teleop.sh --self-test
 ```
 
 预期输出末尾为 `CONTROLLER_SELF_TEST_OK`，`python = /usr/bin/python3`。
@@ -39,7 +55,7 @@ bash /home/chenbo/llm4robot/third-party/dev_2.0.0_xcb/tools/teleop.sh --self-tes
 第 3 步 — 完整启动命令（参数空格分隔，不要用 `/`）。`teleop.sh` 会**自动探测**带 isaacsim+numpy 的 Python（本机为 `/data/isaac/venv51/bin/python`），无需手动设 `TELEOP_PYTHON`：
 
 ```bash
-cd /home/chenbo/llm4robot/third-party/dev_2.0.0_xcb
+cd /home/chenbo/llm4robot/third-party/xcb_teleoperation_dev
 bash tools/teleop.sh --gpu 3 --arm right
 ```
 
@@ -50,15 +66,15 @@ bash tools/teleop.sh --gpu 3 --arm right
 不用脚本、直接调 CLI：
 
 ```bash
-cd /home/chenbo/llm4robot/third-party/dev_2.0.0_xcb
+cd /home/chenbo/llm4robot/third-party/xcb_teleoperation_dev
 PYTHONPATH=src /data/isaac/venv51/bin/python tools/teleop_keyboard.py --config configs/tasks/l2_02_middle_book_extraction.toml
 ```
 
 离线自检与帮助（不需要 Isaac Sim / assets）：
 
 ```bash
-bash /home/chenbo/llm4robot/third-party/dev_2.0.0_xcb/tools/teleop.sh --self-test
-bash /home/chenbo/llm4robot/third-party/dev_2.0.0_xcb/tools/teleop.sh --help
+bash /home/chenbo/llm4robot/third-party/xcb_teleoperation_dev/tools/teleop.sh --self-test
+bash /home/chenbo/llm4robot/third-party/xcb_teleoperation_dev/tools/teleop.sh --help
 ```
 
 关于默认 config：`teleop.sh` 默认用 `configs/tasks/l2_02_middle_book_extraction.toml`。必须是 `configs/tasks/` 下的标准任务 config（这样 `get_spec()` 才认），且双臂都在 `command_arms` 里才能同时控制左右臂。不要用 `configs/checks/tuojing_lab.toml`——它是 integrationtest 专用，`get_spec()` 会报 `Unknown task ID: TUOJING-LAB`。
@@ -95,7 +111,7 @@ GPU 选择：机器有多张卡，部分被他人任务占满。用 `--gpu N` �
    - cuRobo venv 按仓库官方 `tools/setup_curobo.sh` 的版本安装：Python 3.11 + torch 2.9.1 + cuda-core[cu12] + NVlabs/curobo 固定 commit `78fd485`，源放在 `/home/chenbo/llm4robot/runtime/`。因为机器无 conda，改用 `python3.11 -m venv` 等效实现（清华 PyPI 镜像加速）。
 2. 资产：**已接入**。用户把 `PhysLadder-Assets`（commit `9693683`，1.7G，与 gitlink 锁定版本一致）放在 `/home/chenbo/llm4robot/third-party/PhysLadder-Assets`。在 `dev_2.0.0_xcb/` 下用它作源做了标准 submodule 初始化（不是软链接，这样 `git status` 干净、架构零改动）：
    ```bash
-   cd /home/chenbo/llm4robot/third-party/dev_2.0.0_xcb
+   cd /home/chenbo/llm4robot/third-party/xcb_teleoperation_dev
    git config submodule.assets.url /home/chenbo/llm4robot/third-party/PhysLadder-Assets
    git -c protocol.file.allow=always submodule update --init assets
    ```
@@ -135,7 +151,7 @@ GPU 选择：机器有多张卡，部分被他人任务占满。用 `--gpu N` �
 **单人/每人独立实例用法**：
 
 ```bash
-cd /home/chenbo/llm4robot/third-party/dev_2.0.0_xcb
+cd /home/chenbo/llm4robot/third-party/xcb_teleoperation_dev
 bash tools/teleop.sh --gpu 3 --arm left --viewer-port 8080
 ```
 
@@ -156,7 +172,7 @@ bash tools/teleop.sh --gpu 3 --arm left --viewer-port 8080
 工具层用法：
 
 ```bash
-cd /home/chenbo/llm4robot/third-party/dev_2.0.0_xcb
+cd /home/chenbo/llm4robot/third-party/xcb_teleoperation_dev
 bash tools/teleop.sh --gpu 3 --arm right --stream-port 49200
 ```
 
@@ -176,7 +192,7 @@ bash tools/teleop.sh --gpu 3 --arm right --stream-port 49200
 2. 装 `Remote UDP Tunnel` 插件，`Ctrl+Shift+P` → `Remote UDP Tunnel: Forward a Port` → 输 `47998`，确认本地监听的 UDP 口严格是 47998。
 3. 服务器启动（媒体口固定为 47998、SDP 宣告回环地址）：
    ```bash
-   cd /home/chenbo/llm4robot/third-party/dev_2.0.0_xcb
+   cd /home/chenbo/llm4robot/third-party/xcb_teleoperation_dev
    bash tools/teleop.sh --gpu 3 --arm right \
      --stream-port 49200 --stream-address 127.0.0.1 --stream-media-port 47998
    ```
