@@ -31,6 +31,12 @@ fi
 export PYTHONPATH="${REPO_ROOT}/src${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONUTF8=1
 
+# Lower cuRobo seed counts for responsive jogging. Only affects the planner
+# subprocess launched by this teleop run, never the benchmark experiments.
+# Override with GPT_BENCHMARK_IK_SEEDS / GPT_BENCHMARK_TRAJOPT_SEEDS if needed.
+export GPT_BENCHMARK_IK_SEEDS="${GPT_BENCHMARK_IK_SEEDS:-6}"
+export GPT_BENCHMARK_TRAJOPT_SEEDS="${GPT_BENCHMARK_TRAJOPT_SEEDS:-2}"
+
 # The motion planner runs as a SEPARATE subprocess and needs its own Python
 # with cuRobo installed (the Isaac runtime Python does not have cuRobo).
 # Set by tools/setup_curobo.sh at /home/chenbo/llm4robot/runtime/r5-curobo.

@@ -12,7 +12,7 @@ from pathlib import Path
 
 
 class R5Bridge:
-    def __init__(self, config_path, *, gui=False, timeout_s=0.0, jog_ticks=8,
+    def __init__(self, config_path, *, gui=False, timeout_s=0.0, jog_ticks=24,
                  gpu=None, stream_port=0, stream_address="", stream_media_port=0):
         self.config_path = Path(config_path).expanduser().resolve()
         self.gui = gui

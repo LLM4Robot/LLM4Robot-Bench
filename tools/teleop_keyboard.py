@@ -158,10 +158,10 @@ def main(argv=None):
     p.add_argument("--config", help="TOML config with the R5 arms active")
     p.add_argument("--arm", default="left", help="initial arm: left or right (L/R switches live)")
     p.add_argument("--gui", action="store_true", help="open Kit window (overrides headless)")
-    p.add_argument("--step-m", type=float, default=0.005, help="metres per jog step at x1")
+    p.add_argument("--step-m", type=float, default=0.012, help="metres per jog step at x1")
     p.add_argument("--rot-deg", type=float, default=3.0, help="degrees per jog step at x1")
     p.add_argument("--hold-timeout", type=float, default=0.60, help="key release timeout (s)")
-    p.add_argument("--jog-ticks", type=int, default=8, help="physics ticks to settle each jog step")
+    p.add_argument("--jog-ticks", type=int, default=24, help="control ticks to execute each jog step (longer = smoother)")
     p.add_argument("--timeout-s", type=float, default=0.0, help="auto-stop after N seconds (0=off)")
     p.add_argument("--gpu", type=int, default=None, help="active GPU index for simulation (runtime override, no config edit)")
     p.add_argument("--stream-port", type=int, default=0,

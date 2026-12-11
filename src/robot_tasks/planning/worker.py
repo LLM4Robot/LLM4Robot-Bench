@@ -71,8 +71,11 @@ class CuroboWorker:
                 orientation_tolerance=0.01,
                 optimizer_collision_activation_distance=0.002,
                 interpolation_dt=0.025,
-                num_ik_seeds=32,
-                num_trajopt_seeds=4,
+                # Teleoperation tuning: seeds are env-overridable so the
+                # dedicated teleop branch can trade solve quality for latency.
+                # Defaults (32/4) are unchanged for benchmark experiments.
+                num_ik_seeds=int(os.environ.get("GPT_BENCHMARK_IK_SEEDS", "32")),
+                num_trajopt_seeds=int(os.environ.get("GPT_BENCHMARK_TRAJOPT_SEEDS", "4")),
                 random_seed=0,
             )
         )
