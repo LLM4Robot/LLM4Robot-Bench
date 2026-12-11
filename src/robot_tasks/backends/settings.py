@@ -18,6 +18,14 @@ class SimulationSettings:
     robot_gravity_compensation: bool = True
     cartesian_completion_tolerance_m: float = 0.001
     graphics_backend: str = "d3d12" if os.name == "nt" else "vulkan"
+    # Optional WebRTC livestream. 0 disables it and preserves legacy behaviour.
+    # When > 0 the Kit app is switched to isaacsim.exp.full.streaming so the
+    # viewport can be viewed in a browser on this HTTP/WebRTC port.
+    livestream_port: int = 0
+    livestream_public_address: str = ""
+    # Optional: pin the WebRTC media (UDP) port so a single UDP port can be
+    # forwarded (e.g. VSCode Remote UDP Tunnel). 0 leaves Isaac's default range.
+    livestream_media_port: int = 0
     width: int = 960
     height: int = 720
     fps: int = 12
@@ -76,6 +84,14 @@ class SimulationSettings:
             raise ValueError("capture_render_passes must be in [1, 8]")
         if result.graphics_backend not in {"vulkan", "d3d12"}:
             raise ValueError("graphics_backend must be vulkan or d3d12")
+        if (type(result.livestream_port) is not int
+                or not 0 <= result.livestream_port <= 65535):
+            raise ValueError("livestream_port must be an integer in [0, 65535]; 0 disables")
+        if not isinstance(result.livestream_public_address, str):
+            raise ValueError("livestream_public_address must be a string")
+        if (type(result.livestream_media_port) is not int
+                or not 0 <= result.livestream_media_port <= 65535):
+            raise ValueError("livestream_media_port must be an integer in [0, 65535]; 0=default range")
         if result.renderer not in {"RaytracedLighting", "PathTracing"}:
             raise ValueError("renderer must be RaytracedLighting or PathTracing")
         for name in ("active_gpu", "physics_gpu"):
@@ -124,7 +140,8 @@ class SimulationSettings:
         return result
 
     def application_config(self) -> dict:
-        return {
+        extra_args = [f"--/app/vulkan={'true' if self.graphics_backend == 'vulkan' else 'false'}"]
+        config = {
             "headless": self.headless, "width": self.width, "height": self.height,
             "renderer": self.renderer,
             **({"samples_per_pixel_per_frame": 64, "max_bounces": 12,
@@ -133,5 +150,31 @@ class SimulationSettings:
             "active_gpu": self.active_gpu, "physics_gpu": self.physics_gpu, "multi_gpu": False,
             # Kit runs in an isolated worker; fast shutdown avoids Windows DLL teardown crashes.
             "fast_shutdown": True,
-            "extra_args": [f"--/app/vulkan={'true' if self.graphics_backend == 'vulkan' else 'false'}"],
+            "extra_args": extra_args,
         }
+        if self.livestream_port > 0:
+            # Switch Kit to the WebRTC streaming experience and expose the
+            # viewport. Inactive by default so all existing runs are unchanged.
+            # SimulationApp needs a full .kit path (a bare app name is not
+            # serializable), so resolve it from the Isaac Sim experience dir.
+            import sys
+            exp_dir = os.environ.get("EXP_PATH", "")
+            if not exp_dir:
+                # Resolve without importing Omniverse modules (import order
+                # matters before SimulationApp is constructed).
+                candidate = (Path(sys.prefix) / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}"
+                             / "site-packages" / "isaacsim" / "apps")
+                exp_dir = str(candidate) if candidate.is_dir() else ""
+            streaming_kit = (Path(exp_dir) / "isaacsim.exp.full.streaming.kit"
+                             if exp_dir else Path("isaacsim.exp.full.streaming.kit"))
+            config["experience"] = str(streaming_kit)
+            extra_args.append(f"--/app/livestream/port={self.livestream_port}")
+            if self.livestream_media_port > 0:
+                extra_args.append(
+                    f"--/app/livestream/fixedHostPort={self.livestream_media_port}"
+                )
+            if self.livestream_public_address:
+                extra_args.append(
+                    f"--/app/livestream/publicEndpointAddress={self.livestream_public_address}"
+                )
+        return config
